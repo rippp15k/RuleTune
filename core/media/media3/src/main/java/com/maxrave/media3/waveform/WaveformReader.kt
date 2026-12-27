@@ -12,6 +12,8 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.audio.AudioSink
 import com.maxrave.common.MERGING_DATA_TYPE
+import com.maxrave.domain.RvxChordAnalyzer
+import com.maxrave.domain.RvxChords
 import com.maxrave.domain.data.player.LiveStreamRegistry
 import com.maxrave.domain.mediaservice.automix.TrackStructure
 import com.maxrave.domain.mediaservice.automix.TrackStructureAnalyzer
@@ -84,6 +86,40 @@ internal class WaveformReader(
             if (stored.isFile) return@withContext TrackStructure.decode(stored.readText())
             decodeLock.withLock {
                 if (stored.isFile) TrackStructure.decode(stored.readText()) else measure(mediaId, name)?.structure
+            }
+        }
+
+    /**
+     * The chords of the whole track, read once and then kept. Null when its audio cannot be had yet; the
+     * same chain as playback is used, so what is already streamed is not downloaded again.
+     */
+    suspend fun chords(mediaId: String): List<RvxChords.Heard>? =
+        withContext(Dispatchers.IO) {
+            if (mediaId.isBlank() || LiveStreamRegistry.isLive(mediaId)) return@withContext null
+            val name = mediaId.replace(UNSAFE_FILE_CHARS, "_")
+            val stored = File(dir, "$name.chords")
+            if (stored.isFile) {
+                return@withContext stored.readLines().mapNotNull { line ->
+                    line.substringBefore(' ').toLongOrNull()?.let { RvxChords.Heard(it, line.substringAfter(' ', "")) }
+                }
+            }
+            decodeLock.withLock {
+                // Its own file name: AutoMix may be measuring the same track.
+                val audio = File(dir, "$name.chordpart")
+                try {
+                    if (!download(mediaId, audio)) return@withLock null
+                    val pcm = decode(audio)?.pcm ?: return@withLock null
+                    val found = RvxChordAnalyzer.analyze(pcm, TrackStructureAnalyzer.SAMPLE_RATE)
+                    stored.writeText(found.joinToString("\n") { "${it.ms} ${it.name}" })
+                    found
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Logger.w(TAG, "No chords for $mediaId: ${e.message}")
+                    null
+                } finally {
+                    audio.delete()
+                }
             }
         }
 

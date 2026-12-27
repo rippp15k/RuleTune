@@ -3,10 +3,7 @@ package com.maxrave.simpmusic.ui.component
 import com.maxrave.simpmusic.ui.screen.player.content.applemusic.rememberSweepPlayhead
 import com.maxrave.domain.mediaservice.handler.MediaPlayerHandler
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -555,17 +552,15 @@ fun LyricsView(
 
     val translationOn by com.maxrave.simpmusic.RvxTranslate.enabled.collectAsStateWithLifecycle()
     val chordsOn by com.maxrave.domain.RvxChords.enabled.collectAsStateWithLifecycle()
-    val chord by com.maxrave.domain.RvxChords.chord.collectAsStateWithLifecycle()
-    // Each chord is written down against the moment it was heard, so that every line keeps its own.
-    val playerControls by koinInject<MediaPlayerHandler>().controlState.collectAsStateWithLifecycle()
-    val chordPlayhead = rememberSweepPlayhead(current.current - lyricsOffsetMs, running = chordsOn && playerControls.isPlaying)
-    var chordsWritten by remember { mutableIntStateOf(0) }
-    LaunchedEffect(chord, currentLineIndex, lyricsData.videoId) {
-        val next = chord ?: return@LaunchedEffect
-        // The detector needs a moment to be sure, hence the small step back.
-        com.maxrave.domain.RvxChords.record(lyricsData.videoId, (current.current - lyricsOffsetMs - 300).coerceAtLeast(0), next)
-        chordsWritten++
+    // The song's chords are read ahead, so every line shows its own before it is sung.
+    LaunchedEffect(chordsOn, lyricsData.videoId) {
+        if (chordsOn) com.maxrave.domain.RvxChords.wanted.value = lyricsData.videoId
     }
+    val chordSheets by com.maxrave.domain.RvxChords.sheets.collectAsStateWithLifecycle()
+    val chordSheet = chordSheets[lyricsData.videoId]
+    val playerControls by koinInject<MediaPlayerHandler>().controlState.collectAsStateWithLifecycle()
+    // Chords come from the sound itself, so the lyrics delay does not move them.
+    val chordPlayhead = rememberSweepPlayhead(current.current + SWEEP_LEAD_MS, running = chordsOn && playerControls.isPlaying)
 
     val syncedTranslatedWordsByLineIndex =
         remember(
@@ -633,14 +628,22 @@ fun LyricsView(
                     }
                 // A line that needs no translation comes back blank.
                 val translatedWords = translatedText?.takeIf { it.isNotBlank() }
-                // Every line keeps one row for its chords, filled or not, so nothing below moves when they arrive.
                 val lineFrom = line?.startTimeMs?.toLongOrNull()
                 val lineTo = displayLines.lines.getOrNull(index + 1)?.startTimeMs?.toLongOrNull() ?: Long.MAX_VALUE
-                val heardChords =
-                    remember(chordsWritten, lineFrom, lineTo, lyricsData.videoId) {
-                        if (lineFrom == null || lineTo <= lineFrom) emptyList() else com.maxrave.domain.RvxChords.between(lyricsData.videoId, lineFrom, lineTo)
+                // Lyric times plus the delay the user set are moments in the audio.
+                val lineChords =
+                    remember(chordSheet, lineFrom, lineTo, lyricsOffsetMs) {
+                        if (chordSheet == null || lineFrom == null || lineTo <= lineFrom) {
+                            emptyList()
+                        } else {
+                            com.maxrave.domain.RvxChords.between(
+                                chordSheet,
+                                lineFrom + lyricsOffsetMs,
+                                if (lineTo == Long.MAX_VALUE) lineTo else lineTo + lyricsOffsetMs,
+                            )
+                        }
                     }
-                val showChords = chordsOn && !isInterlude
+                val showChords = chordsOn
                 val isChordLine = index == currentLineIndex
 
                 line?.words?.let { words ->
@@ -835,12 +838,12 @@ fun LyricsView(
                                     renderLine()
                                 }
                             }
-                            if (showChords) RvxChordLine(heardChords, if (isChordLine) chordPlayhead else null, Modifier.padding(horizontal = AppleMusicLyricPaddingX))
+                            if (showChords) RvxChordLine(lineChords, if (isChordLine) chordPlayhead else null, Modifier.padding(horizontal = AppleMusicLyricPaddingX))
                         }
                     } else {
                         Column {
                             renderLine()
-                            if (showChords) RvxChordLine(heardChords, if (isChordLine) chordPlayhead else null)
+                            if (showChords) RvxChordLine(lineChords, if (isChordLine) chordPlayhead else null)
                         }
                     }
                 }
@@ -874,35 +877,36 @@ fun LyricsView(
 }
 
 /**
- * The chords of one line, written like a subtitle under it. On the sung line ([playhead] not null) each
- * chord fills with white from the left as it is played; other lines stay dim.
+ * The chords of one line, written like a subtitle under it: there from the start, and on the sung line
+ * ([playhead] not null) each fills with white from the left for as long as it is held.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RvxChordLine(
-    chords: List<com.maxrave.domain.RvxChords.Heard>,
+    chords: List<com.maxrave.domain.RvxChords.Span>,
     playhead: State<Long>?,
     modifier: Modifier = Modifier,
 ) {
-    val style = typo().bodyMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold)
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
-        modifier = modifier.fillMaxWidth().padding(bottom = 8.dp).horizontalScroll(rememberScrollState()),
+    val style = typo().headlineMedium.copy(fontSize = 22.sp, fontWeight = FontWeight.Black)
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(22.dp),
+        modifier = modifier.fillMaxWidth().padding(bottom = 8.dp),
     ) {
-        // An empty line still takes its height.
-        if (chords.isEmpty()) Text(" ", style = style)
-        chords.forEach { heard ->
+        chords.forEach { chord ->
             Box {
-                Text(heard.name, style = style, color = Color.White.copy(alpha = 0.4f))
+                Text(chord.name, style = style, color = Color.White.copy(alpha = 0.45f))
                 if (playhead != null) {
                     Text(
-                        heard.name,
+                        chord.name,
                         style = style,
                         color = Color.White,
                         modifier =
                             Modifier.drawWithContent {
                                 // Read while drawing: a frame repaints the letters and recomposes nothing.
-                                val part = ((playhead.value - heard.ms) / CHORD_SWEEP_MS).coerceIn(0f, 1f)
-                                clipRect(right = size.width * part) { this@drawWithContent.drawContent() }
+                                val length = (chord.to - chord.from).coerceAtLeast(1L)
+                                val part = ((playhead.value - chord.from).toFloat() / length).coerceIn(0f, 1f)
+                                // A quarter at once, so the change is unmistakable the moment it comes.
+                                if (playhead.value >= chord.from) clipRect(right = size.width * (0.25f + 0.75f * part)) { this@drawWithContent.drawContent() }
                             },
                     )
                 }
@@ -910,8 +914,6 @@ private fun RvxChordLine(
         }
     }
 }
-
-private const val CHORD_SWEEP_MS = 350f
 
 // The sweep runs a touch ahead of the reported position; the eye reads that as on time.
 private const val SWEEP_LEAD_MS = 120L

@@ -1,5 +1,7 @@
 package com.maxrave.simpmusic.ui.screen.player.content.applemusic
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -842,6 +844,8 @@ internal fun AppleMusicActionRow(
     onOpenListenTogether: () -> Unit,
     onOpenComments: () -> Unit,
     modifier: Modifier = Modifier,
+    chordSong: String? = null,
+    chordPositionMs: Long = 0L,
 ) = LeftToRight {
     // Straight off the repository, like ListenTogetherIconButton: one boolean off a StateFlow is all
     // the capsule needs, and a ViewModel for it would be built every time the player opens.
@@ -849,7 +853,7 @@ internal fun AppleMusicActionRow(
     val room by listenTogether.room.collectAsStateWithLifecycle()
     val chordsOn by com.maxrave.domain.RvxChords.enabled.collectAsStateWithLifecycle()
     // The lyrics page shows the chords under the sung line instead.
-    if (chordsOn && viewState != AppleMusicView.LYRICS) RvxChordPill()
+    if (chordsOn && viewState != AppleMusicView.LYRICS && chordSong != null) RvxChordStrip(chordSong, chordPositionMs)
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // At full width the row is 274dp, more than the landscape side panel holds on a narrow
         // tablet or Desktop window. There the segments give up width first, keeping 16dp spare, down
@@ -915,7 +919,6 @@ internal fun AppleMusicActionRow(
                     width = segmentWidth,
                     highlighted = chordsOn,
                     onClick = {
-                        com.maxrave.domain.RvxChords.chord.value = null
                         com.maxrave.domain.RvxChords.enabled.value = !chordsOn
                     },
                 )
@@ -1064,6 +1067,8 @@ internal fun AppleMusicBottomCluster(
             onOpenOutput = onOpenOutput,
             onOpenListenTogether = actions.onOpenListenTogether,
             onOpenComments = actions.onShowComments,
+            chordSong = state.videoId,
+            chordPositionMs = state.timelineState.current,
         )
         Spacer(modifier = Modifier.height(14.dp))
         // Crossfaded, since it changes on its own — a headset connecting renames the line under the
@@ -1110,35 +1115,48 @@ internal fun AppleMusicBottomCluster(
     }
 }
 
-/** The chord heard right now and the two before it. Automatic, so it can be wrong. */
+/** For playing along: the chord of this moment, large, and the next three before they arrive. */
 @Composable
-private fun RvxChordPill() {
-    val chord by com.maxrave.domain.RvxChords.chord.collectAsStateWithLifecycle()
-    val heard = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateListOf<String>() }
-    androidx.compose.runtime.LaunchedEffect(chord) {
-        val next = chord
-        if (next == null) {
-            heard.clear()
-        } else if (heard.lastOrNull() != next) {
-            heard.add(next)
-            if (heard.size > 3) heard.removeAt(0)
-        }
+private fun RvxChordStrip(videoId: String, positionMs: Long) {
+    LaunchedEffect(videoId) { com.maxrave.domain.RvxChords.wanted.value = videoId }
+    val sheets by com.maxrave.domain.RvxChords.sheets.collectAsStateWithLifecycle()
+    val failed by com.maxrave.domain.RvxChords.failed.collectAsStateWithLifecycle()
+    val controls by koinInject<com.maxrave.domain.mediaservice.handler.MediaPlayerHandler>().controlState.collectAsStateWithLifecycle()
+    val playhead = rememberSweepPlayhead(positionMs, running = controls.isPlaying)
+    val sheet = sheets[videoId]
+    val current by androidx.compose.runtime.remember(sheet) {
+        androidx.compose.runtime.derivedStateOf { sheet?.indexOfLast { it.ms <= playhead.value + 80 } ?: -1 }
     }
     Box(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp), contentAlignment = Alignment.Center) {
-        androidx.compose.material3.Text(
-            text =
-                if (heard.isEmpty()) {
-                    "Chord …"
-                } else {
-                    (heard.dropLast(1) + "[ ${heard.last()} ]").joinToString("   ")
-                },
-            color = Color.White,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-            modifier =
-                Modifier
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.12f))
-                    .padding(horizontal = 18.dp, vertical = 8.dp),
-        )
+        if (sheet == null) {
+            androidx.compose.material3.Text(
+                text = if (videoId in failed) "Chord lagu ini belum bisa dibaca" else "Membaca chord lagu…",
+                color = Color.White.copy(alpha = 0.7f),
+            )
+        } else {
+            val now = sheet.getOrNull(current)
+            val next = sheet.drop(current + 1).filter { it.name.isNotEmpty() }.take(3)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box(
+                    modifier = Modifier.width(76.dp).clip(CircleShape).background(Color.White).padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.material3.Text(
+                        text = now?.name?.ifEmpty { "–" } ?: "–",
+                        color = Color.Black,
+                        fontSize = 26.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+                    )
+                }
+                next.forEachIndexed { i, heard ->
+                    androidx.compose.material3.Text(
+                        text = heard.name,
+                        color = Color.White.copy(alpha = if (i == 0) 0.85f else 0.4f),
+                        fontSize = if (i == 0) 20.sp else 16.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    )
+                }
+            }
+        }
     }
 }

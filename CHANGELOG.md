@@ -1,9 +1,9 @@
 # Changelog RvxMusic
 
 ## Terbaru
+- Chord: seluruh lagu dibaca di awal, jadi chord sudah tampil di bawah lirik sebelum dimainkan; di pemutar ada chord sekarang dan tiga berikutnya.
 - Ikon aplikasi: huruf R saja, lebih kecil dengan latar hitam.
 - Sorotan lirik ikut berhenti saat lagu dijeda, dan jalan sedikit lebih awal supaya tidak terasa telat.
-- Chord punya baris sendiri di bawah tiap lirik dan menyala dari kiri; baris yang belum dinyanyikan kosong.
 - Logo baru di ikon aplikasi, ikon notifikasi, gambar sampul kosong, dan README.
 - Tombol kembali HP dari Pencarian sekarang menyalakan tab Beranda lagi.
 - Warna api streak: oranye, ungu (30 hari), biru (100), hijau (500), hitam (1000).

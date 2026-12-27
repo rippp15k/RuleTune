@@ -54,8 +54,10 @@ import com.maxrave.media3.audio.SleepFadeAudioProcessor
 import com.maxrave.media3.service.mediasourcefactory.isLiveStreamDetected
 import com.maxrave.media3.exoplayer.CrossfadeExoPlayerAdapter.Companion.SPEED_PITCH_STEP
 import com.maxrave.media3.service.mediasourcefactory.MergingMediaSourceFactory
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -494,6 +496,25 @@ internal class CrossfadeExoPlayerAdapter(
 
     // ========== AutoMix Metadata Cache ==========
     // videoId -> audio analysis data from Tidal (populated externally when 320kbps stream is fetched)
+    // Reads ahead the chords of the song the screen asks for. A new song cancels the old reading.
+    private val chordReading =
+        coroutineScope.launch(Dispatchers.IO) {
+            com.maxrave.domain.RvxChords.wanted.collectLatest { id ->
+                if (id == null || com.maxrave.domain.RvxChords.sheets.value.containsKey(id)) return@collectLatest
+                com.maxrave.domain.RvxChords.failed.value -= id
+                // A song that has only just started may not have its stream looked up yet.
+                repeat(8) {
+                    val found = waveformReader.chords(id)
+                    if (found != null) {
+                        com.maxrave.domain.RvxChords.publish(id, found)
+                        return@collectLatest
+                    }
+                    delay(2_000)
+                }
+                com.maxrave.domain.RvxChords.failed.value += id
+            }
+        }
+
     private val audioMetaCache = ConcurrentHashMap<String, SongAudioMeta>()
 
     // AutoMix structure: tempo, bars, drop and key measured from each track's own audio, and the
@@ -703,8 +724,6 @@ internal class CrossfadeExoPlayerAdapter(
                                 // attenuation; only the 8D pan, a gain matrix it commutes with,
                                 // comes after it (see below).
                                 arrayOf(
-                                    // Listens for the chord view; passes audio through untouched.
-                                    androidx.media3.exoplayer.audio.TeeAudioProcessor(com.maxrave.media3.audio.ChordDetector()),
                                     equalizer, echo, reverb, crossfadeFilter, sleepFade,
                                 ),
                                 SilenceSkippingAudioProcessor(

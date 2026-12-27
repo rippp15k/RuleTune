@@ -2,52 +2,53 @@ package com.maxrave.domain
 
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** Guitar chord view: the player writes what it hears, the player screen shows it. */
+/** Guitar chord view: the whole song is read ahead, so its chords are on screen before they are played. */
 object RvxChords {
     val enabled = MutableStateFlow(false)
-    val chord = MutableStateFlow<String?>(null)
 
-    /** A chord and the moment in the song it was heard. */
+    /** The song the screen wants chords for; the player reads it and fills [sheets]. */
+    val wanted = MutableStateFlow<String?>(null)
+
+    /** Finished songs. A song that is wanted but in neither map is still being read. */
+    val sheets = MutableStateFlow<Map<String, List<Heard>>>(emptyMap())
+
+    /** Songs whose audio could not be read. */
+    val failed = MutableStateFlow<Set<String>>(emptySet())
+
+    /** A chord from [ms] on; an empty name is silence. */
     data class Heard(val ms: Long, val name: String)
 
-    /** What has been heard of each song so far, so the chords can sit under their own lines like subtitles. */
-    private val songs = LinkedHashMap<String, List<Heard>>()
+    /** A chord as written under one line: it fills from [from] until [to]. */
+    data class Span(val from: Long, val to: Long, val name: String)
 
-    /** How far into each song has been listened to: lines past this have no chords yet. */
-    private val reached = HashMap<String, Long>()
-
-    fun record(
+    fun publish(
         videoId: String,
-        ms: Long,
-        name: String,
+        sheet: List<Heard>,
     ) {
-        val before = songs.remove(videoId).orEmpty()
-        reached[videoId] = maxOf(reached[videoId] ?: 0L, ms)
-        // Once written, a passage keeps its chords: hearing it again must not reshuffle them.
-        val written = before.isNotEmpty() && before.last().ms > ms && before.any { it.ms in ms - 2_000..ms + 2_000 }
-        songs[videoId] = if (written) before else (before.filterNot { it.ms == ms } + Heard(ms, name)).sortedBy { it.ms }
-        if (songs.size > 30) {
-            val oldest = songs.keys.first()
-            songs.remove(oldest)
-            reached.remove(oldest)
-        }
+        // A few songs are enough to keep in memory; each is also saved by the player.
+        val kept = sheets.value.entries.toList().takeLast(19).associate { it.key to it.value }
+        sheets.value = kept + (videoId to sheet)
     }
 
     /** The chords of one line, from [from] up to [to]: the one still ringing when it starts, then each change. */
     fun between(
-        videoId: String,
+        sheet: List<Heard>,
         from: Long,
         to: Long,
-    ): List<Heard> {
-        val all = songs[videoId] ?: return emptyList()
-        // Not sung yet: nothing is shown, rather than whatever is ringing now.
-        if (from > (reached[videoId] ?: 0L) + 400) return emptyList()
-        val ringing = all.lastOrNull { it.ms <= from && from - it.ms < 8_000 }
-        val out = ArrayList<Heard>()
-        for (heard in listOfNotNull(ringing) + all.filter { it.ms > from && it.ms < to }) {
-            if (out.lastOrNull()?.name != heard.name) out += heard
-        }
-        return out.take(8)
+    ): List<Span> {
+        val ringing = sheet.lastOrNull { it.ms <= from }
+        val changes = sheet.filter { it.ms > from && it.ms < to }
+        val starts = listOfNotNull(ringing?.copy(ms = from)) + changes
+        // Where the last chord of the line stops: the next change in the song, or the end of the line.
+        val after = sheet.firstOrNull { it.ms >= to }?.ms ?: Long.MAX_VALUE
+        return starts.mapIndexedNotNull { i, heard ->
+            if (heard.name.isEmpty()) {
+                null
+            } else {
+                val end = starts.getOrNull(i + 1)?.ms ?: minOf(to, after, heard.ms + 4_000)
+                Span(heard.ms, end, heard.name)
+            }
+        }.take(16)
     }
 }
 
