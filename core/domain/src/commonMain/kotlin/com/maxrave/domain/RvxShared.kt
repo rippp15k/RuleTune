@@ -21,6 +21,65 @@ object RvxChords {
     /** A chord as written under one line: it fills from [from] until [to]. */
     data class Span(val from: Long, val to: Long, val name: String)
 
+    /** Semitones each song's chords are shown shifted by. Negative is the same as a capo on that fret. */
+    val shifts = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    private val NOTES = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+    /** The shapes that need no barre. */
+    private val OPEN =
+        mapOf(
+            "C" to listOf(-1, 3, 2, 0, 1, 0),
+            "D" to listOf(-1, -1, 0, 2, 3, 2),
+            "E" to listOf(0, 2, 2, 1, 0, 0),
+            "G" to listOf(3, 2, 0, 0, 0, 3),
+            "A" to listOf(-1, 0, 2, 2, 2, 0),
+            "Am" to listOf(-1, 0, 2, 2, 1, 0),
+            "Dm" to listOf(-1, -1, 0, 2, 3, 1),
+            "Em" to listOf(0, 2, 2, 0, 0, 0),
+        )
+
+    fun transpose(
+        name: String,
+        semitones: Int,
+    ): String {
+        val minor = name.endsWith("m")
+        val root = NOTES.indexOf(name.removeSuffix("m"))
+        if (root < 0) return name
+        return NOTES[(root + semitones).mod(12)] + if (minor) "m" else ""
+    }
+
+    /** Frets from the low E string to the high one, -1 for a string that is not played; null for silence. */
+    fun shape(name: String): List<Int>? {
+        OPEN[name]?.let { return it }
+        val minor = name.endsWith("m")
+        val root = NOTES.indexOf(name.removeSuffix("m"))
+        if (root < 0) return null
+        // A barre with its root on the low E string or on the A string, whichever sits lower on the neck.
+        val onE = (root - 4).mod(12)
+        val onA = (root - 9).mod(12)
+        return if (onE <= onA) {
+            listOf(onE, onE + 2, onE + 2, if (minor) onE else onE + 1, onE, onE)
+        } else {
+            listOf(-1, onA, onA + 2, onA + 2, if (minor) onA + 1 else onA + 2, onA)
+        }
+    }
+
+    /** The capo (given as a shift of 0 to -7) that lets most of the song be played with open chords. */
+    fun easiestShift(sheet: List<Heard>): Int {
+        // How long each chord sounds, so a passing one counts for little.
+        val length = HashMap<String, Long>()
+        sheet.forEachIndexed { i, heard ->
+            if (heard.name.isEmpty()) return@forEachIndexed
+            val end = sheet.getOrNull(i + 1)?.ms ?: (heard.ms + 4_000)
+            length[heard.name] = (length[heard.name] ?: 0L) + (end - heard.ms)
+        }
+        // The first of equals wins, which is the lowest fret.
+        return (0 downTo -7).maxByOrNull { shift ->
+            length.entries.sumOf { (name, ms) -> if (transpose(name, shift) in OPEN) ms else 0L }
+        } ?: 0
+    }
+
     fun publish(
         videoId: String,
         sheet: List<Heard>,

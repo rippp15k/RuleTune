@@ -1,6 +1,7 @@
 # Changelog RvxMusic
 
 ## Terbaru
+- Diagram jari untuk chord yang sedang dimainkan, tombol capo atau naik-turun nada, dan tombol "Gampang" untuk kunci tanpa palang sebanyak mungkin.
 - Chord: seluruh lagu dibaca di awal, jadi chord sudah tampil di bawah lirik sebelum dimainkan; di pemutar ada chord sekarang dan tiga berikutnya.
 - Ikon aplikasi: huruf R saja, lebih kecil dengan latar hitam.
 - Sorotan lirik ikut berhenti saat lagu dijeda, dan jalan sedikit lebih awal supaya tidak terasa telat.

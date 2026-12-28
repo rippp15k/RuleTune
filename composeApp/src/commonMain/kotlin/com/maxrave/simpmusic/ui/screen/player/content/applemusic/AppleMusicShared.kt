@@ -1,5 +1,6 @@
 package com.maxrave.simpmusic.ui.screen.player.content.applemusic
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.Crossfade
@@ -1115,34 +1116,57 @@ internal fun AppleMusicBottomCluster(
     }
 }
 
-/** For playing along: the chord of this moment, large, and the next three before they arrive. */
+/**
+ * For playing along: the chord of this moment and the next three, its finger diagram, and the capo.
+ * Tapping the white box hides or shows the diagram.
+ */
 @Composable
 private fun RvxChordStrip(videoId: String, positionMs: Long) {
     LaunchedEffect(videoId) { com.maxrave.domain.RvxChords.wanted.value = videoId }
     val sheets by com.maxrave.domain.RvxChords.sheets.collectAsStateWithLifecycle()
     val failed by com.maxrave.domain.RvxChords.failed.collectAsStateWithLifecycle()
+    val shifts by com.maxrave.domain.RvxChords.shifts.collectAsStateWithLifecycle()
+    val shift = shifts[videoId] ?: 0
+    var diagramShown by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(true)
+    }
     val controls by koinInject<com.maxrave.domain.mediaservice.handler.MediaPlayerHandler>().controlState.collectAsStateWithLifecycle()
     val playhead = rememberSweepPlayhead(positionMs, running = controls.isPlaying)
     val sheet = sheets[videoId]
     val current by androidx.compose.runtime.remember(sheet) {
         androidx.compose.runtime.derivedStateOf { sheet?.indexOfLast { it.ms <= playhead.value + 80 } ?: -1 }
     }
-    Box(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp), contentAlignment = Alignment.Center) {
+    fun setShift(value: Int) {
+        com.maxrave.domain.RvxChords.shifts.value = com.maxrave.domain.RvxChords.shifts.value + (videoId to value.coerceIn(-7, 6))
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         if (sheet == null) {
             androidx.compose.material3.Text(
                 text = if (videoId in failed) "Chord lagu ini belum bisa dibaca" else "Membaca chord lagu…",
                 color = Color.White.copy(alpha = 0.7f),
             )
         } else {
-            val now = sheet.getOrNull(current)
+            fun shown(name: String) = com.maxrave.domain.RvxChords.transpose(name, shift)
+            val now = sheet.getOrNull(current)?.name?.takeIf { it.isNotEmpty() }?.let(::shown)
             val next = sheet.drop(current + 1).filter { it.name.isNotEmpty() }.take(3)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (diagramShown) RvxChordDiagram(now?.let(com.maxrave.domain.RvxChords::shape))
                 Box(
-                    modifier = Modifier.width(76.dp).clip(CircleShape).background(Color.White).padding(vertical = 6.dp),
+                    modifier =
+                        Modifier
+                            .width(76.dp)
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .clickable { diagramShown = !diagramShown }
+                            .padding(vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     androidx.compose.material3.Text(
-                        text = now?.name?.ifEmpty { "–" } ?: "–",
+                        text = now ?: "–",
                         color = Color.Black,
                         fontSize = 26.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
@@ -1150,13 +1174,86 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
                 }
                 next.forEachIndexed { i, heard ->
                     androidx.compose.material3.Text(
-                        text = heard.name,
+                        text = shown(heard.name),
                         color = Color.White.copy(alpha = if (i == 0) 0.85f else 0.4f),
                         fontSize = if (i == 0) 20.sp else 16.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     )
                 }
             }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RvxChordChip("−") { setShift(shift - 1) }
+                RvxChordChip(
+                    when {
+                        shift < 0 -> "Capo fret ${-shift}"
+                        shift > 0 -> "Nada +$shift"
+                        else -> "Nada asli"
+                    },
+                ) { setShift(0) }
+                RvxChordChip("+") { setShift(shift + 1) }
+                RvxChordChip("Gampang") { setShift(com.maxrave.domain.RvxChords.easiestShift(sheet)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RvxChordChip(
+    label: String,
+    onClick: () -> Unit,
+) {
+    androidx.compose.material3.Text(
+        text = label,
+        color = Color.White,
+        fontSize = 13.sp,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        modifier =
+            Modifier
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.14f))
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+    )
+}
+
+/** Four frets seen from the front, low string on the left: dots for fingers, o for open, x for muted. */
+@Composable
+private fun RvxChordDiagram(frets: List<Int>?) {
+    val highest = frets?.maxOrNull() ?: 0
+    val first = if (highest <= 4) 1 else frets?.filter { it > 0 }?.minOrNull() ?: 1
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.width(56.dp).height(64.dp)) {
+            val side = 5.dp.toPx()
+            val top = 11.dp.toPx()
+            val gap = (size.width - side * 2) / 5
+            val row = (size.height - top) / 4
+            val faint = Color.White.copy(alpha = 0.45f)
+            for (string in 0..5) {
+                val x = side + gap * string
+                drawLine(faint, Offset(x, top), Offset(x, size.height), 1.dp.toPx())
+            }
+            for (fret in 0..4) {
+                val y = top + row * fret
+                // The nut is thick; further up the neck it is just another fret.
+                val thick = if (fret == 0 && first == 1) 3.dp.toPx() else 1.dp.toPx()
+                drawLine(faint, Offset(side, y), Offset(size.width - side, y), thick)
+            }
+            frets?.forEachIndexed { string, fret ->
+                val x = side + gap * string
+                val mark = 3.dp.toPx()
+                val above = top / 2 - 1.dp.toPx()
+                when {
+                    fret < 0 -> {
+                        drawLine(Color.White, Offset(x - mark, above - mark), Offset(x + mark, above + mark), 1.5.dp.toPx())
+                        drawLine(Color.White, Offset(x - mark, above + mark), Offset(x + mark, above - mark), 1.5.dp.toPx())
+                    }
+                    fret == 0 -> drawCircle(Color.White, mark, Offset(x, above), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+                    else -> drawCircle(Color.White, 4.dp.toPx(), Offset(x, top + row * (fret - first) + row / 2))
+                }
+            }
+        }
+        if (first > 1) {
+            androidx.compose.material3.Text("fret $first", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp)
         }
     }
 }
