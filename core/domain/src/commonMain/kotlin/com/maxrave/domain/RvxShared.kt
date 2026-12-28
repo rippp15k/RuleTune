@@ -16,7 +16,10 @@ object RvxChords {
     val failed = MutableStateFlow<Set<String>>(emptySet())
 
     /** The chord of the beat at [ms]; [down] marks the first beat of a bar; an empty name is silence. */
-    data class Heard(val ms: Long, val name: String, val down: Boolean = false, val struck: Boolean = true)
+    data class Heard(val ms: Long, val name: String, val down: Boolean = false, val struck: Boolean = true, val guitar: Boolean = true)
+
+    /** Strum only where a guitar is heard. Off: wherever a note is struck. */
+    val guitarOnly = MutableStateFlow(true)
 
     /** One beat as written under a line: it fills from [from] until [to]. */
     data class Span(val from: Long, val to: Long, val name: String, val down: Boolean = false, val struck: Boolean = true)
@@ -91,9 +94,11 @@ object RvxChords {
         sheet: List<Heard>,
         shift: Int,
         delayMs: Int,
+        onlyGuitar: Boolean = guitarOnly.value,
     ): List<Heard> =
         sheet.map {
             it.copy(
+                struck = it.struck && (it.guitar || !onlyGuitar),
                 ms = (it.ms + delayMs).coerceAtLeast(0L),
                 name = if (it.name.isEmpty()) "" else transpose(it.name, shift),
             )

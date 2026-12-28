@@ -9,5 +9,5 @@ data class AppIdentity(
     val isDevBuild: Boolean = false,
 ) {
     val userAgent: String
-        get() = "RvxMusic/$versionName"
+        get() = "RuleTune/$versionName"
 }

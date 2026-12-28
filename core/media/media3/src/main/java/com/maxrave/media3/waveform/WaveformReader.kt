@@ -98,13 +98,13 @@ internal class WaveformReader(
             if (mediaId.isBlank() || LiveStreamRegistry.isLive(mediaId)) return@withContext null
             val name = mediaId.replace(UNSAFE_FILE_CHARS, "_")
             // Kept with the app's files, not its cache: clearing the cache must not mean reading again.
-            val stored = File(File(context.filesDir, "rvxchords").apply { mkdirs() }, "$name.strum")
+            val stored = File(File(context.filesDir, "rvxchords").apply { mkdirs() }, "$name.guitar")
             if (stored.isFile) {
-                // "time name"; after the time a star marks the first beat of a bar, a tilde a beat not struck.
+                // "time name"; after the time: * first beat of a bar, ~ not struck, ^ no guitar heard.
                 return@withContext stored.readLines().mapNotNull { line ->
                     val time = line.substringBefore(' ')
-                    time.trimEnd('*', '~').toLongOrNull()?.let {
-                        RvxChords.Heard(it, line.substringAfter(' ', ""), '*' in time, '~' !in time)
+                    time.trimEnd('*', '~', '^').toLongOrNull()?.let {
+                        RvxChords.Heard(it, line.substringAfter(' ', ""), '*' in time, '~' !in time, '^' !in time)
                     }
                 }
             }
@@ -113,9 +113,17 @@ internal class WaveformReader(
                 val audio = File(dir, "$name.chordpart")
                 try {
                     if (!download(mediaId, audio)) return@withLock null
-                    val pcm = decode(audio)?.pcm ?: return@withLock null
-                    val found = RvxChordAnalyzer.analyze(pcm, TrackStructureAnalyzer.SAMPLE_RATE)
-                    stored.writeText(found.joinToString("\n") { "${it.ms}${if (it.down) "*" else ""}${if (it.struck) "" else "~"} ${it.name}" })
+                    // The guitar model wants 16 kHz; the chords are read from half of that.
+                    val wide = decode(audio, GuitarDetector.RATE)?.pcm ?: return@withLock null
+                    val pcm = ShortArray(wide.size / 2) { ((wide[it * 2] + wide[it * 2 + 1]) / 2).toShort() }
+                    val beats = RvxChordAnalyzer.analyze(pcm, GuitarDetector.RATE / 2)
+                    val guitar = GuitarDetector.listen(context, wide, beats.map { it.ms })
+                    val found = if (guitar == null) beats else beats.mapIndexed { i, beat -> beat.copy(guitar = guitar[i]) }
+                    stored.writeText(
+                        found.joinToString("\n") {
+                            "${it.ms}${if (it.down) "*" else ""}${if (it.struck) "" else "~"}${if (it.guitar) "" else "^"} ${it.name}"
+                        },
+                    )
                     found
                 } catch (e: CancellationException) {
                     throw e
@@ -238,7 +246,10 @@ internal class WaveformReader(
         val pcm: ShortArray?,
     )
 
-    private suspend fun decode(file: File): Decoded? {
+    private suspend fun decode(
+        file: File,
+        rate: Int = TrackStructureAnalyzer.SAMPLE_RATE,
+    ): Decoded? {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -257,7 +268,7 @@ internal class WaveformReader(
             val counts = LongArray(barCount)
             val downsampler =
                 if (durationUs <= MAX_ANALYSIS_US) {
-                    Downsampler((durationUs * TrackStructureAnalyzer.SAMPLE_RATE / 1_000_000).toInt() + TrackStructureAnalyzer.SAMPLE_RATE)
+                    Downsampler((durationUs * rate / 1_000_000).toInt() + rate, rate)
                 } else {
                     null
                 }
@@ -361,6 +372,7 @@ internal class WaveformReader(
      */
     private class Downsampler(
         capacity: Int,
+        private val rate: Int,
     ) {
         private val pcm = ShortArray(capacity)
         private var written = 0
@@ -373,7 +385,7 @@ internal class WaveformReader(
             sample: Double,
             sampleRate: Int,
         ) {
-            val index = inputFrames++ * TrackStructureAnalyzer.SAMPLE_RATE / sampleRate
+            val index = inputFrames++ * rate / sampleRate
             if (index != current) {
                 emit()
                 current = index

@@ -401,6 +401,7 @@ fun SearchScreen(
                 searchText = query
                 focusManager.clearFocus()
                 isSearchSubmitted = true
+                isExpanded = false
                 searchViewModel.insertSearchHistory(query)
                 when (searchScreenState.searchType) {
                     SearchType.ALL -> searchViewModel.searchAll(query)
@@ -492,6 +493,7 @@ fun SearchScreen(
                                                 searchText = suggestion
                                                 focusManager.clearFocus()
                                                 isSearchSubmitted = true
+                                                isExpanded = false
                                                 searchViewModel.insertSearchHistory(suggestion)
                                                 when (searchScreenState.searchType) {
                                                     SearchType.ALL -> searchViewModel.searchAll(suggestion)
@@ -583,6 +585,7 @@ fun SearchScreen(
                                                 searchText = historyItem
                                                 focusManager.clearFocus()
                                                 isSearchSubmitted = true
+                                                isExpanded = false
                                                 searchViewModel.insertSearchHistory(historyItem)
                                                 when (searchScreenState.searchType) {
                                                     SearchType.ALL -> searchViewModel.searchAll(historyItem)
@@ -732,6 +735,7 @@ fun SearchScreen(
                                 val query = searchText.trim()
                                 if (query.isNotEmpty()) {
                                     isSearchSubmitted = true
+                                    isExpanded = false
                                     searchViewModel.insertSearchHistory(query)
                                     when (searchScreenState.searchType) {
                                         SearchType.ALL -> searchViewModel.searchAll(query)
@@ -1087,6 +1091,7 @@ fun SearchScreen(
                             sharedViewModel.setIntent(GenericIntent(data = deepLink))
                         } else if (query.isNotEmpty()) {
                             isSearchSubmitted = true
+                            isExpanded = false
                             focusManager.clearFocus()
                             searchViewModel.insertSearchHistory(query)
                             when (searchScreenState.searchType) {

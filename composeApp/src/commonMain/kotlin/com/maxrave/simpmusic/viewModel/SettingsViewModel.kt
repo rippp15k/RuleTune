@@ -1734,6 +1734,9 @@ class SettingsViewModel(
         viewModelScope.launch {
             dataStoreManager.setMaxSongCacheSize(size)
             getPlayerCacheLimit()
+            // Give the trim a moment, then show the size that is really on disk.
+            delay(1_000)
+            getPlayerCacheSize()
         }
     }
 

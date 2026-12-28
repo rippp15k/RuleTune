@@ -520,6 +520,10 @@ internal class CrossfadeExoPlayerAdapter(
     private val chordChoices =
         coroutineScope.launch(Dispatchers.IO) {
             val store = context.getSharedPreferences("rvx_chords", Context.MODE_PRIVATE)
+            com.maxrave.domain.RvxChords.guitarOnly.value = store.getBoolean("guitarOnly", true)
+            launch {
+                com.maxrave.domain.RvxChords.guitarOnly.collect { store.edit().putBoolean("guitarOnly", it).apply() }
+            }
             listOf("shift" to com.maxrave.domain.RvxChords.shifts, "delay" to com.maxrave.domain.RvxChords.delays)
                 .forEach { (key, flow) ->
                     flow.value =
@@ -1637,6 +1641,7 @@ internal class CrossfadeExoPlayerAdapter(
         set(value) {
             if (internalRepeatMode == value) return
             internalRepeatMode = value
+            forwardingPlayer.refreshCommands()
             listeners.forEach { it.onRepeatModeChanged(value) }
         }
 
@@ -3759,6 +3764,7 @@ internal class CrossfadeExoPlayerAdapter(
     }
 
     private fun notifyTimelineChanged(reason: String) {
+        forwardingPlayer.refreshCommands()
         val list = getShuffledMediaItemList()
         listeners.forEach { it.onTimelineChanged(list, reason) }
     }

@@ -457,7 +457,6 @@ import simpmusic.composeapp.generated.resources.romanization_ukrainian
 import simpmusic.composeapp.generated.resources.lyrics_style_apple_music
 import simpmusic.composeapp.generated.resources.lyrics_style_classic
 import simpmusic.composeapp.generated.resources.manage_your_youtube_accounts
-import simpmusic.composeapp.generated.resources.maxrave_dev
 import simpmusic.composeapp.generated.resources.monthly
 import simpmusic.composeapp.generated.resources.never
 import simpmusic.composeapp.generated.resources.no_account
@@ -984,7 +983,7 @@ fun SettingScreen(
                         )
                         // Android only: the launcher entry is an activity-alias the app switches, and
                         // Desktop keeps its packaged icon, so there currentAppIcon() is null and the row is gone.
-                        val appIcon = null as AppIconStyle? // RvxMusic ships one icon
+                        val appIcon = null as AppIconStyle? // RuleTune ships one icon
                         appIcon?.let { current ->
                             val appIconOptions =
                                 listOf(
@@ -1286,7 +1285,7 @@ fun SettingScreen(
                     val rvxName by com.maxrave.simpmusic.RvxAccount.name.collectAsStateWithLifecycle()
                         SettingItem(
                             title = if (rvxName == null) "Masuk dengan Google" else "Profil",
-                            subtitle = rvxName ?: "Akun RvxMusic",
+                            subtitle = rvxName ?: "Akun RuleTune",
                             onClick = {
                                 if (rvxName == null) {
                                     com.maxrave.simpmusic.RvxAccount.signIn()
@@ -2827,9 +2826,9 @@ fun SettingScreen(
                     )
                     SettingItem(
                         title = stringResource(Res.string.author),
-                        subtitle = stringResource(Res.string.maxrave_dev),
+                        subtitle = "rippp15k",
                         onClick = {
-                            uriHandler.openUri("https://github.com/maxrave-dev")
+                            uriHandler.openUri("https://github.com/rippp15k/RvxMusic")
                         },
                     )
                     SettingItem(

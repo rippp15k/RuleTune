@@ -1569,7 +1569,7 @@ class SharedViewModel(
     val updateResponse: StateFlow<UpdateData?> = _updateResponse
 
     fun checkForUpdate() {
-        // RvxMusic: updates come from your own GitHub releases, never from upstream.
+        // RuleTune: updates come from your own GitHub releases, never from upstream.
         _isCheckingUpdate.value = false
     }
 
@@ -1727,11 +1727,11 @@ class SharedViewModel(
                                     ).collectLatest {
                                         when (it) {
                                             is Resource.Error -> {
-                                                Logger.w(tag, "Vote RvxMusic Translated Lyrics Error ${it.message}")
+                                                Logger.w(tag, "Vote RuleTune Translated Lyrics Error ${it.message}")
                                             }
 
                                             is Resource.Success -> {
-                                                Logger.d(tag, "Vote RvxMusic Translated Lyrics Success")
+                                                Logger.d(tag, "Vote RuleTune Translated Lyrics Success")
                                             }
                                         }
                                     }
@@ -1782,11 +1782,11 @@ class SharedViewModel(
                                 ).collect {
                                     when (it) {
                                         is Resource.Error -> {
-                                            log("Insert RvxMusic Translated Lyrics Error ${it.message}", LogLevel.WARN)
+                                            log("Insert RuleTune Translated Lyrics Error ${it.message}", LogLevel.WARN)
                                         }
 
                                         is Resource.Success -> {
-                                            log("Insert RvxMusic Translated Lyrics Success")
+                                            log("Insert RuleTune Translated Lyrics Success")
                                         }
                                     }
                                 }
@@ -2067,7 +2067,7 @@ class SharedViewModel(
                     // If SimpMusic translated lyrics are RICH_SYNCED (word-by-word),
                     // convert to LINE_SYNCED, downvote, and fallback to AI translation
                     if (data.syncType == "RICH_SYNCED") {
-                        Logger.w(tag, "RvxMusic translated lyrics are RICH_SYNCED, downvoting and falling back to AI")
+                        Logger.w(tag, "RuleTune translated lyrics are RICH_SYNCED, downvoting and falling back to AI")
                         val simpMusicLyricsId = data.simpMusicLyrics?.id
                         if (!simpMusicLyricsId.isNullOrEmpty()) {
                             viewModelScope.launch {
@@ -2084,7 +2084,7 @@ class SharedViewModel(
                         // Fallback to AI translation
                         getAITranslationLyrics(videoId, lyrics)
                     } else {
-                        Logger.d(tag, "Get RvxMusic Translated Lyrics Success")
+                        Logger.d(tag, "Get RuleTune Translated Lyrics Success")
                         updateLyrics(
                             videoId,
                             0,
@@ -2096,7 +2096,7 @@ class SharedViewModel(
                 }
 
                 else -> {
-                    Logger.d(tag, "Get RvxMusic Translated Lyrics Error: ${response.message}")
+                    Logger.d(tag, "Get RuleTune Translated Lyrics Error: ${response.message}")
                     getAITranslationLyrics(
                         videoId,
                         lyrics,
@@ -2506,7 +2506,7 @@ class SharedViewModel(
         val simpMusicLyricsId = lyricsData?.lyrics?.simpMusicLyrics?.id ?: return
 
         if (lyricsProvider != LyricsProvider.SIMPMUSIC || simpMusicLyricsId.isEmpty()) {
-            Logger.w(tag, "Cannot vote: not a RvxMusic lyrics or missing ID")
+            Logger.w(tag, "Cannot vote: not a RuleTune lyrics or missing ID")
             return
         }
 
@@ -2561,7 +2561,7 @@ class SharedViewModel(
         val simpMusicLyricsId = translatedLyrics?.first?.simpMusicLyrics?.id ?: return
 
         if (lyricsProvider != LyricsProvider.SIMPMUSIC || simpMusicLyricsId.isEmpty()) {
-            Logger.w(tag, "Cannot vote: not a RvxMusic translated lyrics or missing ID")
+            Logger.w(tag, "Cannot vote: not a RuleTune translated lyrics or missing ID")
             return
         }
 
@@ -2578,7 +2578,7 @@ class SharedViewModel(
                 ).collectLatest { result ->
                     when (result) {
                         is Resource.Error -> {
-                            Logger.w(tag, "Vote RvxMusic Translated Lyrics Error ${result.message}")
+                            Logger.w(tag, "Vote RuleTune Translated Lyrics Error ${result.message}")
                             _translatedVoteState.update {
                                 it?.copy(
                                     state = VoteState.Error(result.message ?: "Unknown error"),
@@ -2587,7 +2587,7 @@ class SharedViewModel(
                         }
 
                         is Resource.Success -> {
-                            Logger.d(tag, "Vote RvxMusic Translated Lyrics Success")
+                            Logger.d(tag, "Vote RuleTune Translated Lyrics Success")
                             _translatedVoteState.update {
                                 it?.copy(
                                     state = VoteState.Success(upvote),

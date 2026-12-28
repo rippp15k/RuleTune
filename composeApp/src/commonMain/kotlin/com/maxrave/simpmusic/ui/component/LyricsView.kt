@@ -560,11 +560,12 @@ fun LyricsView(
     val chordSheet = chordSheets[lyricsData.videoId]
     val chordShifts by com.maxrave.domain.RvxChords.shifts.collectAsStateWithLifecycle()
     val chordDelays by com.maxrave.domain.RvxChords.delays.collectAsStateWithLifecycle()
+    val guitarOnly by com.maxrave.domain.RvxChords.guitarOnly.collectAsStateWithLifecycle()
     val shownSheet =
-        remember(chordSheet, chordShifts[lyricsData.videoId], chordDelays[lyricsData.videoId]) {
+        remember(chordSheet, chordShifts[lyricsData.videoId], chordDelays[lyricsData.videoId], guitarOnly) {
             chordSheet?.let {
                 val shift = com.maxrave.domain.RvxChords.shiftFor(lyricsData.videoId, it, chordShifts)
-                com.maxrave.domain.RvxChords.view(it, shift, chordDelays[lyricsData.videoId] ?: 0)
+                com.maxrave.domain.RvxChords.view(it, shift, chordDelays[lyricsData.videoId] ?: 0, guitarOnly)
             }
         }
     val playerControls by koinInject<MediaPlayerHandler>().controlState.collectAsStateWithLifecycle()

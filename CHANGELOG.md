@@ -1,6 +1,12 @@
-# Changelog RvxMusic
+# Changelog RuleTune
 
 ## Terbaru
+- Nama aplikasi menjadi RuleTune. Versi yang tampil di Pengaturan sama dengan versi APK, pembuat: rippp15k.
+- Tembolok pemutar dibatasi 200 MB (yang paling lama tidak dipakai dihapus). Unduhan tidak tersentuh.
+- Tombol berikutnya di notifikasi tidak lagi hilang.
+- Pencarian: ketuk saran langsung menampilkan hasil, dan tidak lagi memuat tanpa henti.
+- Pendeteksi gitar (YAMNet): kotak petikan hanya berisi chord saat gitar terdengar. Bisa dimatikan di "Atur".
+- Layar pilih bahasa baru, teks baku, dan efek tekan di seluruh aplikasi.
 - Kotak chord hanya berisi chord kalau ada petikan di ketukan itu; kalau cuma ditahan, drum, atau sunyi, tampil titik.
 - Chord ditulis per ketukan (satu kotak satu genjreng) dalam bar isi 4, dengan bar berikutnya terlihat duluan.
 - Hasil baca chord, capo, dan timing per lagu disimpan di HP.

@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/logo.png" width="144" alt="RvxMusic logo">
+<img src="docs/logo.png" width="144" alt="RuleTune logo">
 
-# RvxMusic
+# RuleTune
 
 **An Android music player that streams from YouTube Music, with synced lyrics, offline downloads, and no crash or usage reporting SDK.**
 

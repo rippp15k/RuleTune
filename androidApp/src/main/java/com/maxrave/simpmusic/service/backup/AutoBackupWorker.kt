@@ -54,7 +54,7 @@ class AutoBackupWorker(
             // Create temp backup file
             val tempBackupFile = createBackupFile(backupDownloaded)
 
-            // Save to Downloads/RvxMusic folder
+            // Save to Downloads/RuleTune folder
             val success = saveToDownloads(tempBackupFile)
 
             // Delete temp file
@@ -158,7 +158,7 @@ class AutoBackupWorker(
                 put(MediaStore.Downloads.DISPLAY_NAME, fileName)
                 put(MediaStore.Downloads.MIME_TYPE, "application/zip")
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    put(MediaStore.Downloads.RELATIVE_PATH, "Download/RvxMusic")
+                    put(MediaStore.Downloads.RELATIVE_PATH, "Download/RuleTune")
                 }
             }
 
@@ -173,7 +173,7 @@ class AutoBackupWorker(
                         input.copyTo(output)
                     }
                 }
-                Logger.i(TAG, "Backup saved to Downloads/RvxMusic/$fileName")
+                Logger.i(TAG, "Backup saved to Downloads/RuleTune/$fileName")
                 true
             } ?: false
         } catch (e: Exception) {
@@ -197,7 +197,7 @@ class AutoBackupWorker(
             }
 
             val selectionArgs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                arrayOf("Download/RvxMusic/", "rvxmusic_backup_%.zip")
+                arrayOf("Download/RuleTune/", "rvxmusic_backup_%.zip")
             } else {
                 arrayOf("rvxmusic_backup_%.zip")
             }

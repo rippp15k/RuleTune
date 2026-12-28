@@ -9,6 +9,41 @@ plugins {
     alias(libs.plugins.android.library)
 }
 
+// The sound classifier that tells where a guitar plays. Fetched at build time and checked, not committed.
+val guitarModel = layout.projectDirectory.file("src/main/assets/yamnet.tflite").asFile
+val fetchGuitarModel =
+    tasks.register("fetchGuitarModel") {
+        val target = guitarModel
+        outputs.file(target)
+        doLast {
+            val expected = "4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf"
+
+            fun good() =
+                target.isFile &&
+                    java.security.MessageDigest
+                        .getInstance("SHA-256")
+                        .digest(target.readBytes())
+                        .joinToString("") { "%02x".format(it) } == expected
+            if (good()) return@doLast
+            target.parentFile.mkdirs()
+            val sources =
+                listOf(
+                    "https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/latest/yamnet.tflite",
+                    "https://huggingface.co/litert-community/MediaPipe-AudioClassifier-YAMNet/resolve/main/yamnet.tflite",
+                )
+            for (source in sources) {
+                runCatching {
+                    java.net.URI(source).toURL().openStream().use { input -> target.outputStream().use { input.copyTo(it) } }
+                }
+                if (good()) return@doLast
+            }
+            target.delete()
+            error("Model pendeteksi gitar (yamnet.tflite) gagal diunduh atau tidak cocok")
+        }
+    }
+
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(fetchGuitarModel) }
+
 kotlin {
     jvmToolchain(21)
     compilerOptions {
@@ -75,6 +110,9 @@ dependencies {
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.okhttp3.logging.interceptor)
     implementation(libs.coroutines.guava)
+
+    // Runs the guitar detector (YAMNet) on the phone
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
 
     // Android Auto (Car App Library media templates)
     implementation(libs.car.app.core)

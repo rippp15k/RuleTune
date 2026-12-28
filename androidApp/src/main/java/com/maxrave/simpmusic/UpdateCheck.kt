@@ -154,7 +154,7 @@ private fun Activity.showUpdate(
     var downloaded: File? = null
     update.setOnClickListener {
         if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
-            status.text = tr("Izinkan RvxMusic memasang update, lalu kembali dan ketuk lagi.", "Allow RvxMusic to install updates, then come back and tap again.")
+            status.text = tr("Izinkan RuleTune memasang update, lalu kembali dan ketuk lagi.", "Allow RuleTune to install updates, then come back and tap again.")
             startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
             return@setOnClickListener
         }

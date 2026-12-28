@@ -208,7 +208,7 @@ internal class CommonRepositoryImpl(
                             // costs nothing, DataStore skips equal writes.
                             dataStoreManager.putString(
                                 Promo.cacheKey(isDevBuild),
-                                "[]", // RvxMusic: no remote ads
+                                "[]", // RuleTune: no remote ads
                             )
                         }.onFailure {
                             Logger.e("RemoteConfig", "TIDAL remote config fetch failed: ${it.message}")

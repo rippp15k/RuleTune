@@ -19,6 +19,9 @@ import com.maxrave.logger.LogLevel
 import com.maxrave.logger.Logger
 import com.maxrave.simpmusic.viewModel.base.BaseViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +40,8 @@ import simpmusic.composeapp.generated.resources.playlists
 import simpmusic.composeapp.generated.resources.podcasts
 import simpmusic.composeapp.generated.resources.songs
 import simpmusic.composeapp.generated.resources.videos
+
+private const val SEARCH_TIMEOUT_MS = 15_000L
 
 // State cho tìm kiếm
 data class SearchScreenState(
@@ -189,32 +194,48 @@ class SearchViewModel(
         }
     }
 
-    fun searchSongs(query: String) {
+    /** Only the newest search may write to the screen. */
+    private var searchJob: Job? = null
+
+    private fun <T> searchOne(
+        flow: Flow<Resource<T>>,
+        keep: SearchScreenState.(T) -> SearchScreenState,
+    ) {
+        searchJob?.cancel()
         _searchScreenUIState.value = SearchScreenUIState.Loading
-        viewModelScope.launch {
-            searchRepository.getSearchDataSong(query).collect { values ->
-                when (values) {
-                    is Resource.Success -> {
-                        values.data?.let { songsList ->
-                            _searchScreenState.update { state ->
-                                state.copy(searchSongsResult = songsList)
+        searchJob =
+            viewModelScope.launch {
+                var answered = false
+                withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
+                    flow.collect { values ->
+                        answered = true
+                        when (values) {
+                            is Resource.Success -> {
+                                values.data?.let { data -> _searchScreenState.update { it.keep(data) } }
+                                _searchScreenUIState.value = SearchScreenUIState.Success
+                            }
+
+                            is Resource.Error -> {
+                                _searchScreenState.update { it.copy(errorMessage = values.message) }
+                                _searchScreenUIState.value = SearchScreenUIState.Error
                             }
                         }
-                        _searchScreenUIState.value = SearchScreenUIState.Success
-                    }
-
-                    is Resource.Error -> {
-                        _searchScreenState.update { it.copy(errorMessage = values.message) }
-                        _searchScreenUIState.value = SearchScreenUIState.Error
                     }
                 }
+                // No answer at all: show the retry button, never an endless loading screen.
+                if (!answered) {
+                    _searchScreenState.update { it.copy(errorMessage = "timeout") }
+                    _searchScreenUIState.value = SearchScreenUIState.Error
+                }
             }
-        }
     }
 
+    fun searchSongs(query: String) = searchOne(searchRepository.getSearchDataSong(query)) { copy(searchSongsResult = it) }
+
     fun searchAll(query: String) {
+        searchJob?.cancel()
         _searchScreenUIState.value = SearchScreenUIState.Loading
-        viewModelScope.launch {
+        searchJob = viewModelScope.launch {
             var failure: String? = null
             var song = ArrayList<SongsResult>()
             val video = ArrayList<VideosResult>()
@@ -227,24 +248,29 @@ class SearchViewModel(
 
             val job1 =
                 launch {
+                    withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
                     searchRepository.getSearchDataSong(query).collect { values ->
                         when (values) {
                             is Resource.Success -> values.data?.let { song = it }
                             is Resource.Error -> failure = values.message
                         }
                     }
+                    } ?: run { failure = "timeout" }
                 }
             val job2 =
                 launch {
+                    withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
                     searchRepository.getSearchDataArtist(query).collect { values ->
                         when (values) {
                             is Resource.Success -> values.data?.let { artist = it }
                             is Resource.Error -> failure = values.message
                         }
                     }
+                    } ?: run { failure = "timeout" }
                 }
             val job3 =
                 launch {
+                    withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
                     searchRepository
                         .getSearchDataAlbum(query)
                         .collect { values ->
@@ -253,44 +279,60 @@ class SearchViewModel(
                                 is Resource.Error -> failure = values.message
                             }
                         }
+                    } ?: run { failure = "timeout" }
                 }
             val job4 =
                 launch {
+                    withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
                     searchRepository.getSearchDataPlaylist(query).collect { values ->
                         when (values) {
                             is Resource.Success -> values.data?.let { playlist = it }
                             is Resource.Error -> failure = values.message
                         }
                     }
+                    } ?: run { failure = "timeout" }
                 }
             val job5 =
                 launch {
+                    withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
                     searchRepository.getSearchDataVideo(query).collect { values ->
                         when (values) {
                             is Resource.Success -> values.data?.let { video.addAll(it) }
                             is Resource.Error -> failure = values.message
                         }
                     }
+                    } ?: run { failure = "timeout" }
                 }
             val job6 =
                 launch {
+                    withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
                     searchRepository.getSearchDataFeaturedPlaylist(query).collect { values ->
                         when (values) {
                             is Resource.Success -> values.data?.let { featuredPlaylist = it }
                             is Resource.Error -> failure = values.message
                         }
                     }
+                    } ?: run { failure = "timeout" }
                 }
             val job7 =
                 launch {
+                    withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
                     searchRepository.getSearchDataPodcast(query).collect { values ->
                         when (values) {
                             is Resource.Success -> values.data?.let { podcast = it }
                             is Resource.Error -> failure = values.message
                         }
                     }
+                    } ?: run { failure = "timeout" }
                 }
             job1.join()
+            // Songs are what is looked for most: they show without waiting for the rest.
+            if (song.isNotEmpty()) {
+                _searchScreenState.update {
+                    it.copy(searchType = SearchType.ALL, errorMessage = null, searchAllResult = song.toList(), searchSongsResult = song)
+                }
+                _searchScreenUIState.value = SearchScreenUIState.Success
+            }
             job2.join()
             job3.join()
             job4.join()
@@ -353,156 +395,44 @@ class SearchViewModel(
         }
     }
 
-    fun searchAlbums(query: String) {
-        _searchScreenUIState.value = SearchScreenUIState.Loading
-        viewModelScope.launch {
-            searchRepository.getSearchDataAlbum(query).collect { values ->
-                when (values) {
-                    is Resource.Success -> {
-                        values.data?.let { albumsList ->
-                            _searchScreenState.update { state ->
-                                state.copy(
-                                    searchType = SearchType.ALBUMS,
-                                    searchAlbumsResult = albumsList,
-                                )
-                            }
-                        }
-                        _searchScreenUIState.value = SearchScreenUIState.Success
-                    }
+    fun searchAlbums(query: String) =
+        searchOne(searchRepository.getSearchDataAlbum(query)) { copy(searchType = SearchType.ALBUMS, searchAlbumsResult = it) }
 
-                    is Resource.Error -> {
-                        _searchScreenState.update { it.copy(errorMessage = values.message) }
-                        _searchScreenUIState.value = SearchScreenUIState.Error
-                    }
-                }
-            }
+    fun searchFeaturedPlaylist(query: String) =
+        searchOne(searchRepository.getSearchDataFeaturedPlaylist(query)) {
+            copy(searchType = SearchType.FEATURED_PLAYLISTS, searchFeaturedPlaylistsResult = it)
         }
-    }
 
-    fun searchFeaturedPlaylist(query: String) {
-        _searchScreenUIState.value = SearchScreenUIState.Loading
+    fun searchPodcast(query: String) =
+        searchOne(searchRepository.getSearchDataPodcast(query)) { copy(searchType = SearchType.PODCASTS, searchPodcastsResult = it) }
+
+    fun searchArtists(query: String) =
+        searchOne(searchRepository.getSearchDataArtist(query)) { copy(searchType = SearchType.ARTISTS, searchArtistsResult = it) }
+
+    fun searchPlaylists(query: String) =
+        searchOne(searchRepository.getSearchDataPlaylist(query)) { copy(searchType = SearchType.PLAYLISTS, searchPlaylistsResult = it) }
+
+    fun searchVideos(query: String) =
+        searchOne(searchRepository.getSearchDataVideo(query)) { copy(searchType = SearchType.VIDEOS, searchVideosResult = it) }
+
+    fun suggestQuery(query: String) {
         viewModelScope.launch {
-            searchRepository.getSearchDataFeaturedPlaylist(query).collect { values ->
+            searchRepository.getSuggestQuery(query).collect { values ->
                 when (values) {
                     is Resource.Success -> {
-                        values.data?.let { featuredPlaylistList ->
+                        values.data?.let { suggestData ->
                             _searchScreenState.update { state ->
                                 state.copy(
-                                    searchType = SearchType.FEATURED_PLAYLISTS,
-                                    searchFeaturedPlaylistsResult = featuredPlaylistList,
+                                    suggestQueries = suggestData.queries,
+                                    suggestYTItems = suggestData.recommendedItems,
                                 )
                             }
                         }
-                        _searchScreenUIState.value = SearchScreenUIState.Success
                     }
 
                     is Resource.Error -> {
-                        _searchScreenState.update { it.copy(errorMessage = values.message) }
-                        _searchScreenUIState.value = SearchScreenUIState.Error
-                    }
-                }
-            }
-        }
-    }
-
-    fun searchPodcast(query: String) {
-        _searchScreenUIState.value = SearchScreenUIState.Loading
-        viewModelScope.launch {
-            searchRepository.getSearchDataPodcast(query).collect { values ->
-                when (values) {
-                    is Resource.Success -> {
-                        values.data?.let { podcastList ->
-                            _searchScreenState.update { state ->
-                                state.copy(
-                                    searchType = SearchType.PODCASTS,
-                                    searchPodcastsResult = podcastList,
-                                )
-                            }
-                        }
-                        _searchScreenUIState.value = SearchScreenUIState.Success
-                    }
-
-                    is Resource.Error -> {
-                        _searchScreenState.update { it.copy(errorMessage = values.message) }
-                        _searchScreenUIState.value = SearchScreenUIState.Error
-                    }
-                }
-            }
-        }
-    }
-
-    fun searchArtists(query: String) {
-        _searchScreenUIState.value = SearchScreenUIState.Loading
-        viewModelScope.launch {
-            searchRepository.getSearchDataArtist(query).collect { values ->
-                when (values) {
-                    is Resource.Success -> {
-                        values.data?.let { artistsList ->
-                            _searchScreenState.update { state ->
-                                state.copy(
-                                    searchType = SearchType.ARTISTS,
-                                    searchArtistsResult = artistsList,
-                                )
-                            }
-                        }
-                        _searchScreenUIState.value = SearchScreenUIState.Success
-                    }
-
-                    is Resource.Error -> {
-                        _searchScreenState.update { it.copy(errorMessage = values.message) }
-                        _searchScreenUIState.value = SearchScreenUIState.Error
-                    }
-                }
-            }
-        }
-    }
-
-    fun searchPlaylists(query: String) {
-        _searchScreenUIState.value = SearchScreenUIState.Loading
-        viewModelScope.launch {
-            searchRepository.getSearchDataPlaylist(query).collect { values ->
-                when (values) {
-                    is Resource.Success -> {
-                        values.data?.let { playlistsList ->
-                            _searchScreenState.update { state ->
-                                state.copy(
-                                    searchType = SearchType.PLAYLISTS,
-                                    searchPlaylistsResult = playlistsList,
-                                )
-                            }
-                        }
-                        _searchScreenUIState.value = SearchScreenUIState.Success
-                    }
-
-                    is Resource.Error -> {
-                        _searchScreenState.update { it.copy(errorMessage = values.message) }
-                        _searchScreenUIState.value = SearchScreenUIState.Error
-                    }
-                }
-            }
-        }
-    }
-
-    fun searchVideos(query: String) {
-        _searchScreenUIState.value = SearchScreenUIState.Loading
-        viewModelScope.launch {
-            searchRepository.getSearchDataVideo(query).collect { values ->
-                when (values) {
-                    is Resource.Success -> {
-                        values.data?.let { videosList ->
-                            _searchScreenState.update { state ->
-                                state.copy(
-                                    searchType = SearchType.VIDEOS,
-                                    searchVideosResult = videosList,
-                                )
-                            }
-                        }
-                        _searchScreenUIState.value = SearchScreenUIState.Success
-                    }
-
-                    is Resource.Error -> {
-                        _searchScreenState.update { it.copy(errorMessage = values.message) }
-                        _searchScreenUIState.value = SearchScreenUIState.Error
+                        // Không cần xử lý lỗi đặc biệt cho gợi ý
+                        log("Error fetching suggest queries: ${values.message}", LogLevel.ERROR)
                     }
                 }
             }

@@ -850,9 +850,11 @@ buildkonfig {
     packageName = "com.maxrave.simpmusic"
     exposeObjectWithName = "BuildKonfig"
     defaultConfigs {
+        // The same number the APK carries: 2.8.<GitHub Actions run>.
         val versionName =
             libs.versions.version.name
                 .get()
+                .substringBeforeLast('.') + "." + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         val versionCode =
             libs.versions.version.code
                 .get()

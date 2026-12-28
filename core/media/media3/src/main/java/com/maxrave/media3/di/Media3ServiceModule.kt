@@ -76,6 +76,8 @@ import com.maxrave.media3.service.mediasourcefactory.LiveStreamDetectedException
 import com.maxrave.media3.service.mediasourcefactory.MergingMediaSourceFactory
 import com.maxrave.media3.service.mediasourcefactory.liveStreamDataSourceFactory
 import com.maxrave.media3.utils.CoilBitmapLoader
+import com.maxrave.media3.service.download.RvxCacheEvictor
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -118,12 +120,7 @@ private val mediaServiceModule =
         }
         // Player Cache
         single<SimpleCache>(qualifier = named(PLAYER_CACHE), createdAtStart = true) {
-            provideSimpleCache(
-                context = androidContext(),
-                cacheName = "exoplayer",
-                cacheSize = runBlocking { get<DataStoreManager>().maxSongCacheSize.first() },
-                databaseProvider = get<DatabaseProvider>(),
-            )
+            providePlayerCache(androidContext(), get<DataStoreManager>(), get<DatabaseProvider>())
         }
         // Download Cache
         single<SimpleCache>(qualifier = named(DOWNLOAD_CACHE), createdAtStart = true) {
@@ -608,6 +605,31 @@ private fun provideSimpleCache(
     },
     databaseProvider,
 )
+
+@UnstableApi
+private fun providePlayerCache(
+    context: Context,
+    dataStoreManager: DataStoreManager,
+    databaseProvider: DatabaseProvider,
+): SimpleCache {
+    // Older versions had no limit. Put it at the default once; the user can still pick another.
+    val once = context.getSharedPreferences("rvx_cache", Context.MODE_PRIVATE)
+    var limit = runBlocking { dataStoreManager.maxSongCacheSize.first() }
+    if (!once.getBoolean("limited", false)) {
+        if (limit == -1) {
+            limit = 200
+            runBlocking { dataStoreManager.setMaxSongCacheSize(limit) }
+        }
+        once.edit().putBoolean("limited", true).apply()
+    }
+    val evictor = RvxCacheEvictor(limit)
+    val cache = SimpleCache(context.filesDir.resolve("exoplayer"), evictor, databaseProvider)
+    // A new limit takes effect at once, without restarting the app.
+    CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+        dataStoreManager.maxSongCacheSize.distinctUntilChanged().collect { evictor.limit(cache, it) }
+    }
+    return cache
+}
 
 @UnstableApi
 private fun provideCoilBitmapLoader(

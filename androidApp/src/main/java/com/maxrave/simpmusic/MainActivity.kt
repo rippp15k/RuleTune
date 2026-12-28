@@ -147,28 +147,10 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
-    /** First run: pick the language, then offer the account screen. */
+    /** First run: the welcome screen asks for the language, then offers the account. */
     private fun chooseLanguageThenWelcome() {
-        val prefs = getSharedPreferences("language", MODE_PRIVATE)
-
-        fun welcome() {
-            if (WelcomeActivity.shouldShow(this)) startActivity(Intent(this, WelcomeActivity::class.java))
-        }
-        if (prefs.getBoolean("chosen", false)) {
-            welcome()
-            return
-        }
-        android.app.AlertDialog
-            .Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Pilih bahasa / Choose language")
-            .setCancelable(false)
-            .setItems(arrayOf("Bahasa Indonesia", "English")) { _, which ->
-                val code = if (which == 0) "id-ID" else "en-US"
-                prefs.edit().putBoolean("chosen", true).apply()
-                putString(SELECTED_LANGUAGE, code)
-                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(code))
-                welcome()
-            }.show()
+        val chosen = getSharedPreferences("language", MODE_PRIVATE).getBoolean("chosen", false)
+        if (!chosen || WelcomeActivity.shouldShow(this)) startActivity(Intent(this, WelcomeActivity::class.java))
     }
 
     /** Once: BetterLyrics is asked first and SimpMusic Lyrics near the end. The list can still be changed in Settings. */

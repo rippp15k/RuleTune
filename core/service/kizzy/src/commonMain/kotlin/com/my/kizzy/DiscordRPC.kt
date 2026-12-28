@@ -34,7 +34,7 @@ class DiscordRPC(
             smallText = song.artistName?.firstOrNull(),
             buttons =
                 listOf(
-                    "Listen on RvxMusic" to "https://music.youtube.com/watch?v=${song.videoId}",
+                    "Listen on RuleTune" to "https://music.youtube.com/watch?v=${song.videoId}",
                 ),
             type = Type.LISTENING,
             since = currentTime,
@@ -46,7 +46,7 @@ class DiscordRPC(
 
     companion object {
         private const val APPLICATION_ID = "1271273225120125040"
-        private const val APP_NAME: String = "RvxMusic"
+        private const val APP_NAME: String = "RuleTune"
         private const val APP_ICON: String =
             "https://api.simpmusic.org/storage/v1/object/public/images/logo.png"
     }

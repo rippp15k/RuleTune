@@ -1,5 +1,6 @@
 package com.maxrave.media3.exoplayer
 
+import android.os.Handler
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -249,6 +250,43 @@ internal class DelegatingForwardingPlayer(
                 // No video output to re-attach
             }
         }
+    }
+
+    // ========== Next and Previous stay on the notification ==========
+
+    // The player underneath holds one item, so the commands it reports never include Next, and
+    // ForwardingPlayer passes that report on unchanged. Nor does it know when the queue grows.
+    // Both left the session without a Next button, so the real commands are sent after each change.
+    private val commandHandler = Handler(initialDelegate.applicationLooper)
+
+    private val commandListener =
+        object : Player.Listener {
+            override fun onAvailableCommandsChanged(availableCommands: Player.Commands) = refreshCommands()
+
+            override fun onPlaybackStateChanged(playbackState: Int) = refreshCommands()
+
+            override fun onMediaItemTransition(
+                mediaItem: MediaItem?,
+                reason: Int,
+            ) = refreshCommands()
+        }
+
+    private val sendCommands =
+        Runnable {
+            val commands = getAvailableCommands()
+            trackedListeners.toList().forEach {
+                if (it !== commandListener) it.onAvailableCommandsChanged(commands)
+            }
+        }
+
+    /** Tells the session which buttons work now. Called whenever the queue changes. */
+    fun refreshCommands() {
+        commandHandler.removeCallbacks(sendCommands)
+        commandHandler.post(sendCommands)
+    }
+
+    init {
+        addListener(commandListener)
     }
 
     // ========== Playlist Navigation Overrides ==========

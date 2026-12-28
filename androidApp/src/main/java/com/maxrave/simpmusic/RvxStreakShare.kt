@@ -94,7 +94,7 @@ object RvxStreakShare {
         canvas.drawText(if (tr("id", "en") == "id") "hari beruntun" else "day streak", 540f, 1480f, paint)
         paint.textSize = 48f
         paint.color = c("#FA2D48")
-        canvas.drawText("RvxMusic", 540f, 1790f, paint)
+        canvas.drawText("RuleTune", 540f, 1790f, paint)
         return bitmap
     }
 }

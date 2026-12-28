@@ -1,5 +1,6 @@
 package com.maxrave.simpmusic.ui.theme
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -106,7 +107,7 @@ val LocalAppIsDark = staticCompositionLocalOf { true }
  */
 val LocalSheetOverDarkScreen = staticCompositionLocalOf { false }
 
-/** RvxMusic dark palette: logo red on near-black (pure black when AMOLED). */
+/** RuleTune dark palette: logo red on near-black (pure black when AMOLED). */
 private fun ColorScheme.withBrandDark(amoled: Boolean): ColorScheme {
     val page = if (amoled) Color.Black else Color(0xFF0B0B0C)
     return copy(
@@ -210,7 +211,7 @@ fun AppTheme(
         } else {
             seed
         }
-    // RvxMusic: the default theme stays true to the red-on-black logo.
+    // RuleTune: the default theme stays true to the red-on-black logo.
     val isBrand = themeColorSource == DataStoreManager.THEME_COLOR_DEFAULT
     val style = if (isBrand) PaletteStyle.Fidelity else PaletteStyle.TonalSpot
     // Light pins the neutrals to a neutral-grey ramp (the seed otherwise tints them warm/cream);
@@ -253,6 +254,7 @@ fun AppTheme(
                 CompositionLocalProvider(
                     LocalRippleConfiguration provides SoftRippleConfiguration,
                     LocalContentColor provides colorScheme.onSurfaceVariant,
+                    LocalIndication provides PressIndication,
                     LocalAppColors provides if (isDark) DarkAppColors else LightAppColors,
                     LocalIsDarkTheme provides isDark,
                     LocalForcedDarkColorScheme provides forcedDarkScheme,
@@ -327,6 +329,7 @@ fun ForceDarkContent(content: @Composable () -> Unit) {
                 LocalForceDarkText provides true,
                 LocalIsDarkTheme provides true,
                 LocalContentColor provides darkScheme.onSurfaceVariant,
+                LocalIndication provides PressIndication,
                 LocalAppColors provides DarkAppColors,
                 content = content,
             )
@@ -363,6 +366,7 @@ fun SheetTheme(content: @Composable () -> Unit) {
                 LocalSheetOverDarkScreen provides true,
                 LocalIsDarkTheme provides appIsDark,
                 LocalContentColor provides appScheme.onSurfaceVariant,
+                LocalIndication provides PressIndication,
                 LocalAppColors provides if (appIsDark) DarkAppColors else LightAppColors,
                 content = content,
             )

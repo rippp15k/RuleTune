@@ -68,7 +68,7 @@ class DiscordRpc(
         val endTime = now + ((durationMillis - currentPlaybackTimeMillis) / playbackSpeed).toLong()
         val buttons =
             listOf(
-                "Listen on RvxMusic" to "https://music.youtube.com/watch?v=${song.videoId}",
+                "Listen on RuleTune" to "https://music.youtube.com/watch?v=${song.videoId}",
             )
         gateway.sendPresence(
             Presence(
@@ -132,7 +132,7 @@ class DiscordRpc(
 
     private companion object {
         const val TAG = "DiscordRpc"
-        const val APP_NAME = "RvxMusic"
+        const val APP_NAME = "RuleTune"
         const val TYPE_LISTENING = 2
         const val USER_AGENT = "Discord-Android/314013;RNA"
         const val APP_ICON =
