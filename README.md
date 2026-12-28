@@ -6,9 +6,9 @@
 
 **An Android music player that streams from YouTube Music, with synced lyrics, offline downloads, and no crash or usage reporting SDK.**
 
-<a href="https://github.com/rippp15k/RvxMusic/releases/latest/download/RvxMusic-universal.apk"><img src="docs/download.svg" width="300" alt="Download Now"></a>
+<a href="https://github.com/rippp15k/RuleTune/releases/latest/download/RuleTune-universal.apk"><img src="docs/download.svg" width="300" alt="Download Now"></a>
 
-<a href="https://github.com/rippp15k/RvxMusic/releases/latest"><img src="docs/get-it-on-github.svg" width="220" alt="Get it on GitHub"></a>
+<a href="https://github.com/rippp15k/RuleTune/releases/latest"><img src="docs/get-it-on-github.svg" width="220" alt="Get it on GitHub"></a>
 
 ![Platform](https://img.shields.io/badge/platform-Android%208.0%2B-3DDC84)
 ![Language](https://img.shields.io/badge/language-Kotlin-7F52FF)
@@ -36,12 +36,12 @@ RvxMusic is a modified version of [SimpMusic](https://github.com/maxrave-dev/Sim
 
 ## Download
 
-Get the latest APK from [**Releases**](https://github.com/rippp15k/RvxMusic/releases/latest).
+Get the latest APK from [**Releases**](https://github.com/rippp15k/RuleTune/releases/latest).
 
 | File | Use it for |
 |---|---|
 | `RvxMusic-arm64-v8a.apk` | Most current phones |
-| `RvxMusic-universal.apk` | Recommended for sharing: works on every supported device |
+| `RuleTune-universal.apk` | Recommended for sharing: works on every supported device |
 | `RvxMusic-armeabi-v7a.apk` | Older 32-bit phones |
 | `RvxMusic-x86_64.apk` | Emulators and x86 devices |
 

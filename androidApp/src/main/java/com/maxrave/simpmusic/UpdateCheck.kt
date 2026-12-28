@@ -26,10 +26,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
 
-private const val LATEST = "https://api.github.com/repos/rippp15k/RvxMusic/releases/latest"
-private const val APK = "https://github.com/rippp15k/RvxMusic/releases/latest/download/RvxMusic-universal.apk"
-private const val CHANGELOG = "https://raw.githubusercontent.com/rippp15k/RvxMusic/main/CHANGELOG.md"
-private const val CHANGELOG_PAGE = "https://github.com/rippp15k/RvxMusic/blob/main/CHANGELOG.md"
+private const val LATEST = "https://api.github.com/repos/rippp15k/RuleTune/releases/latest"
+private const val APK = "https://github.com/rippp15k/RuleTune/releases/latest/download/RuleTune-universal.apk"
+private const val CHANGELOG = "https://raw.githubusercontent.com/rippp15k/RuleTune/main/CHANGELOG.md"
+private const val CHANGELOG_PAGE = "https://github.com/rippp15k/RuleTune/blob/main/CHANGELOG.md"
 private const val RED = "#FA2D48"
 
 /** Offers a newer "build-N" release and installs it from inside the app. */

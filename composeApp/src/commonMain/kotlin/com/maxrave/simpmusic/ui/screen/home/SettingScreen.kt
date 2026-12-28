@@ -2828,7 +2828,7 @@ fun SettingScreen(
                         title = stringResource(Res.string.author),
                         subtitle = "rippp15k",
                         onClick = {
-                            uriHandler.openUri("https://github.com/rippp15k/RvxMusic")
+                            uriHandler.openUri("https://github.com/rippp15k/RuleTune")
                         },
                     )
                     SettingItem(

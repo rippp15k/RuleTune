@@ -2,6 +2,7 @@
 
 ## Terbaru
 - Nama aplikasi menjadi RuleTune. Versi yang tampil di Pengaturan sama dengan versi APK, pembuat: rippp15k.
+- Alamat repo dan pembaruan pindah ke rippp15k/RuleTune.
 - Tembolok pemutar dibatasi 200 MB (yang paling lama tidak dipakai dihapus). Unduhan tidak tersentuh.
 - Tombol berikutnya di notifikasi tidak lagi hilang.
 - Pencarian: ketuk saran langsung menampilkan hasil, dan tidak lagi memuat tanpa henti.

@@ -1,3 +1,6 @@
+import java.net.URI
+import java.security.MessageDigest
+
 val isFullBuild: Boolean =
     try {
         extra["isFullBuild"] == "true"
@@ -20,7 +23,7 @@ val fetchGuitarModel =
 
             fun good() =
                 target.isFile &&
-                    java.security.MessageDigest
+                    MessageDigest
                         .getInstance("SHA-256")
                         .digest(target.readBytes())
                         .joinToString("") { "%02x".format(it) } == expected
@@ -33,7 +36,7 @@ val fetchGuitarModel =
                 )
             for (source in sources) {
                 runCatching {
-                    java.net.URI(source).toURL().openStream().use { input -> target.outputStream().use { input.copyTo(it) } }
+                    URI(source).toURL().openStream().use { input -> target.outputStream().use { input.copyTo(it) } }
                 }
                 if (good()) return@doLast
             }
