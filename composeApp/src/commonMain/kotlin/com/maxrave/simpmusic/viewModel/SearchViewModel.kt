@@ -415,30 +415,6 @@ class SearchViewModel(
     fun searchVideos(query: String) =
         searchOne(searchRepository.getSearchDataVideo(query)) { copy(searchType = SearchType.VIDEOS, searchVideosResult = it) }
 
-    fun suggestQuery(query: String) {
-        viewModelScope.launch {
-            searchRepository.getSuggestQuery(query).collect { values ->
-                when (values) {
-                    is Resource.Success -> {
-                        values.data?.let { suggestData ->
-                            _searchScreenState.update { state ->
-                                state.copy(
-                                    suggestQueries = suggestData.queries,
-                                    suggestYTItems = suggestData.recommendedItems,
-                                )
-                            }
-                        }
-                    }
-
-                    is Resource.Error -> {
-                        // Không cần xử lý lỗi đặc biệt cho gợi ý
-                        log("Error fetching suggest queries: ${values.message}", LogLevel.ERROR)
-                    }
-                }
-            }
-        }
-    }
-
     fun setSearchType(searchType: SearchType) {
         _searchScreenState.update { state ->
             state.copy(searchType = searchType)
