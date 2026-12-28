@@ -854,7 +854,10 @@ internal fun AppleMusicActionRow(
     val room by listenTogether.room.collectAsStateWithLifecycle()
     val chordsOn by com.maxrave.domain.RvxChords.enabled.collectAsStateWithLifecycle()
     // The lyrics page shows the chords under the sung line instead.
-    if (chordsOn && viewState != AppleMusicView.LYRICS && chordSong != null) RvxChordStrip(chordSong, chordPositionMs)
+    if (chordsOn && chordSong != null) {
+        // The lyrics page writes the chords under its lines, so it only needs to be told about the capo.
+        if (viewState == AppleMusicView.LYRICS) RvxCapoOnly(chordSong) else RvxChordStrip(chordSong, chordPositionMs)
+    }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // At full width the row is 274dp, more than the landscape side panel holds on a narrow
         // tablet or Desktop window. There the segments give up width first, keeping 16dp spare, down
@@ -1126,18 +1129,32 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
     val sheets by com.maxrave.domain.RvxChords.sheets.collectAsStateWithLifecycle()
     val failed by com.maxrave.domain.RvxChords.failed.collectAsStateWithLifecycle()
     val shifts by com.maxrave.domain.RvxChords.shifts.collectAsStateWithLifecycle()
-    val shift = shifts[videoId] ?: 0
+    val delays by com.maxrave.domain.RvxChords.delays.collectAsStateWithLifecycle()
+    val delayMs = delays[videoId] ?: 0
     var diagramShown by androidx.compose.runtime.saveable.rememberSaveable {
         androidx.compose.runtime.mutableStateOf(true)
     }
     val controls by koinInject<com.maxrave.domain.mediaservice.handler.MediaPlayerHandler>().controlState.collectAsStateWithLifecycle()
     val playhead = rememberSweepPlayhead(positionMs, running = controls.isPlaying)
-    val sheet = sheets[videoId]
+    val read = sheets[videoId]
+    // Unless another was picked, the key that is easiest for a beginner.
+    val shift =
+        androidx.compose.runtime.remember(read, shifts[videoId]) {
+            read?.let { com.maxrave.domain.RvxChords.shiftFor(videoId, it, shifts) } ?: 0
+        }
+    val sheet =
+        androidx.compose.runtime.remember(read, shift, delayMs) {
+            read?.let { com.maxrave.domain.RvxChords.view(it, shift, delayMs) }
+        }
     val current by androidx.compose.runtime.remember(sheet) {
         androidx.compose.runtime.derivedStateOf { sheet?.indexOfLast { it.ms <= playhead.value + 80 } ?: -1 }
     }
     fun setShift(value: Int) {
         com.maxrave.domain.RvxChords.shifts.value = com.maxrave.domain.RvxChords.shifts.value + (videoId to value.coerceIn(-7, 6))
+    }
+
+    fun setDelay(value: Int) {
+        com.maxrave.domain.RvxChords.delays.value = com.maxrave.domain.RvxChords.delays.value + (videoId to value.coerceIn(-3_000, 3_000))
     }
     Column(
         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
@@ -1150,11 +1167,11 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
                 color = Color.White.copy(alpha = 0.7f),
             )
         } else {
-            fun shown(name: String) = com.maxrave.domain.RvxChords.transpose(name, shift)
-            val now = sheet.getOrNull(current)?.name?.takeIf { it.isNotEmpty() }?.let(::shown)
+            val now = sheet.getOrNull(current)?.name?.takeIf { it.isNotEmpty() }
             val next = sheet.drop(current + 1).filter { it.name.isNotEmpty() }.take(3)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (diagramShown) RvxChordDiagram(now?.let(com.maxrave.domain.RvxChords::shape))
+                // Before the first chord the diagram already shows it, so the fingers can get there.
+                if (diagramShown) RvxChordDiagram((now ?: next.firstOrNull()?.name)?.let(com.maxrave.domain.RvxChords::shape))
                 Box(
                     modifier =
                         Modifier
@@ -1174,7 +1191,7 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
                 }
                 next.forEachIndexed { i, heard ->
                     androidx.compose.material3.Text(
-                        text = shown(heard.name),
+                        text = heard.name,
                         color = Color.White.copy(alpha = if (i == 0) 0.85f else 0.4f),
                         fontSize = if (i == 0) 20.sp else 16.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
@@ -1183,17 +1200,47 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RvxChordChip("−") { setShift(shift - 1) }
-                RvxChordChip(
-                    when {
-                        shift < 0 -> "Capo fret ${-shift}"
-                        shift > 0 -> "Nada +$shift"
-                        else -> "Nada asli"
-                    },
-                ) { setShift(0) }
+                RvxChordChip(rvxCapoLabel(shift)) { toggleOwnKey(videoId, shift) }
                 RvxChordChip("+") { setShift(shift + 1) }
-                RvxChordChip("Gampang") { setShift(com.maxrave.domain.RvxChords.easiestShift(sheet)) }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RvxChordChip("Cepetin") { setDelay(delayMs - 200) }
+                RvxChordChip(
+                    if (delayMs == 0) "Timing pas" else "${if (delayMs > 0) "+" else "−"}${kotlin.math.abs(delayMs) / 1000}.${kotlin.math.abs(delayMs) % 1000 / 100} dtk",
+                ) { setDelay(0) }
+                RvxChordChip("Lambatin") { setDelay(delayMs + 200) }
             }
         }
+    }
+}
+
+private fun rvxCapoLabel(shift: Int): String =
+    when {
+        shift < 0 -> "Pasang capo fret ${-shift}"
+        shift > 0 -> "Nada +$shift"
+        else -> "Tanpa capo"
+    }
+
+/** Tapping the capo label goes to the song's own key, and tapping again back to the easy one. */
+private fun toggleOwnKey(
+    videoId: String,
+    shift: Int,
+) {
+    val chosen = com.maxrave.domain.RvxChords.shifts.value
+    com.maxrave.domain.RvxChords.shifts.value = if (shift != 0) chosen + (videoId to 0) else chosen - videoId
+}
+
+@Composable
+private fun RvxCapoOnly(videoId: String) {
+    val sheets by com.maxrave.domain.RvxChords.sheets.collectAsStateWithLifecycle()
+    val shifts by com.maxrave.domain.RvxChords.shifts.collectAsStateWithLifecycle()
+    val sheet = sheets[videoId] ?: return
+    val shift =
+        androidx.compose.runtime.remember(sheet, shifts[videoId]) {
+            com.maxrave.domain.RvxChords.shiftFor(videoId, sheet, shifts)
+        }
+    Box(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
+        RvxChordChip(rvxCapoLabel(shift)) { toggleOwnKey(videoId, shift) }
     }
 }
 

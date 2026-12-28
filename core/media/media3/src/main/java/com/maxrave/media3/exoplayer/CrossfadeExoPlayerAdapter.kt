@@ -66,6 +66,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentHashMap
@@ -494,27 +495,40 @@ internal class CrossfadeExoPlayerAdapter(
     private var retryVideoId: String? = null
     private val maxRetryCount = 2
 
-    // ========== AutoMix Metadata Cache ==========
-    // videoId -> audio analysis data from Tidal (populated externally when 320kbps stream is fetched)
-    // Reads ahead the chords of the song the screen asks for. A new song cancels the old reading.
+    // Reads the chords of the song the screen asks for, then of the one after it, so that the next
+    // song already has them when it starts. Asking for another song cancels the old reading.
     private val chordReading =
         coroutineScope.launch(Dispatchers.IO) {
             com.maxrave.domain.RvxChords.wanted.collectLatest { id ->
-                if (id == null || com.maxrave.domain.RvxChords.sheets.value.containsKey(id)) return@collectLatest
-                com.maxrave.domain.RvxChords.failed.value -= id
-                // A song that has only just started may not have its stream looked up yet.
-                repeat(8) {
-                    val found = waveformReader.chords(id)
-                    if (found != null) {
-                        com.maxrave.domain.RvxChords.publish(id, found)
-                        return@collectLatest
+                if (id == null) return@collectLatest
+                readChords(id)
+                // Lets the queue settle after a skip before looking ahead.
+                delay(3_000)
+                val next =
+                    withContext(Dispatchers.Main) {
+                        playlist.getOrNull(getNextMediaItemIndex())?.mediaId
                     }
-                    delay(2_000)
-                }
-                com.maxrave.domain.RvxChords.failed.value += id
+                if (next != null && next != id) readChords(next)
             }
         }
 
+    private suspend fun readChords(id: String) {
+        if (com.maxrave.domain.RvxChords.sheets.value.containsKey(id)) return
+        com.maxrave.domain.RvxChords.failed.value -= id
+        // A song that has only just started may not have its stream looked up yet.
+        repeat(8) {
+            val found = waveformReader.chords(id)
+            if (found != null) {
+                com.maxrave.domain.RvxChords.publish(id, found)
+                return
+            }
+            delay(2_000)
+        }
+        com.maxrave.domain.RvxChords.failed.value += id
+    }
+
+    // ========== AutoMix Metadata Cache ==========
+    // videoId -> audio analysis data from Tidal (populated externally when 320kbps stream is fetched)
     private val audioMetaCache = ConcurrentHashMap<String, SongAudioMeta>()
 
     // AutoMix structure: tempo, bars, drop and key measured from each track's own audio, and the

@@ -1,7 +1,10 @@
 # Changelog RvxMusic
 
 ## Terbaru
-- Diagram jari untuk chord yang sedang dimainkan, tombol capo atau naik-turun nada, dan tombol "Gampang" untuk kunci tanpa palang sebanyak mungkin.
+- Chord otomatis ditampilkan dalam kunci termudah untuk pemula; diagram sudah tampil sejak awal lagu.
+- Tombol Cepetin dan Lambatin untuk menggeser timing chord per lagu.
+- Chord lagu berikutnya dibaca duluan.
+- Diagram jari untuk chord yang sedang dimainkan, dan tombol capo atau naik-turun nada.
 - Chord: seluruh lagu dibaca di awal, jadi chord sudah tampil di bawah lirik sebelum dimainkan; di pemutar ada chord sekarang dan tiga berikutnya.
 - Ikon aplikasi: huruf R saja, lebih kecil dengan latar hitam.
 - Sorotan lirik ikut berhenti saat lagu dijeda, dan jalan sedikit lebih awal supaya tidak terasa telat.

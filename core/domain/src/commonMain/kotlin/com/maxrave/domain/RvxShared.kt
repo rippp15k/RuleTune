@@ -21,18 +21,25 @@ object RvxChords {
     /** A chord as written under one line: it fills from [from] until [to]. */
     data class Span(val from: Long, val to: Long, val name: String)
 
-    /** Semitones each song's chords are shown shifted by. Negative is the same as a capo on that fret. */
+    /**
+     * The shift picked by hand for a song, in semitones; negative is the same as a capo on that fret.
+     * A song that is not here uses [easiestShift].
+     */
     val shifts = MutableStateFlow<Map<String, Int>>(emptyMap())
+
+    /** How many milliseconds later than read a song's chords are shown; negative is earlier. */
+    val delays = MutableStateFlow<Map<String, Int>>(emptyMap())
 
     private val NOTES = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
-    /** The shapes that need no barre. */
+    /** The beginner shapes: nothing here needs a full barre (F is the small four string one). */
     private val OPEN =
         mapOf(
             "C" to listOf(-1, 3, 2, 0, 1, 0),
             "D" to listOf(-1, -1, 0, 2, 3, 2),
             "E" to listOf(0, 2, 2, 1, 0, 0),
             "G" to listOf(3, 2, 0, 0, 0, 3),
+            "F" to listOf(-1, -1, 3, 2, 1, 1),
             "A" to listOf(-1, 0, 2, 2, 2, 0),
             "Am" to listOf(-1, 0, 2, 2, 1, 0),
             "Dm" to listOf(-1, -1, 0, 2, 3, 1),
@@ -65,7 +72,26 @@ object RvxChords {
         }
     }
 
-    /** The capo (given as a shift of 0 to -7) that lets most of the song be played with open chords. */
+    fun shiftFor(
+        videoId: String,
+        sheet: List<Heard>,
+        chosen: Map<String, Int>,
+    ): Int = chosen[videoId] ?: easiestShift(sheet)
+
+    /** The sheet as it is shown: in the chosen key and moved by the chosen timing. */
+    fun view(
+        sheet: List<Heard>,
+        shift: Int,
+        delayMs: Int,
+    ): List<Heard> =
+        sheet.map {
+            Heard(
+                if (it.ms == 0L) 0L else (it.ms + delayMs).coerceAtLeast(0L),
+                if (it.name.isEmpty()) "" else transpose(it.name, shift),
+            )
+        }
+
+    /** The capo (given as a shift of 0 to -7) that lets most of the song be played with beginner shapes. */
     fun easiestShift(sheet: List<Heard>): Int {
         // How long each chord sounds, so a passing one counts for little.
         val length = HashMap<String, Long>()
@@ -74,9 +100,10 @@ object RvxChords {
             val end = sheet.getOrNull(i + 1)?.ms ?: (heard.ms + 4_000)
             length[heard.name] = (length[heard.name] ?: 0L) + (end - heard.ms)
         }
-        // The first of equals wins, which is the lowest fret.
+        // A higher fret has to earn it: each one costs one part in a hundred of the song.
+        val total = length.values.sum()
         return (0 downTo -7).maxByOrNull { shift ->
-            length.entries.sumOf { (name, ms) -> if (transpose(name, shift) in OPEN) ms else 0L }
+            length.entries.sumOf { (name, ms) -> if (transpose(name, shift) in OPEN) ms else 0L } + shift * total / 100
         } ?: 0
     }
 

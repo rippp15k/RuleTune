@@ -559,7 +559,14 @@ fun LyricsView(
     val chordSheets by com.maxrave.domain.RvxChords.sheets.collectAsStateWithLifecycle()
     val chordSheet = chordSheets[lyricsData.videoId]
     val chordShifts by com.maxrave.domain.RvxChords.shifts.collectAsStateWithLifecycle()
-    val chordShift = chordShifts[lyricsData.videoId] ?: 0
+    val chordDelays by com.maxrave.domain.RvxChords.delays.collectAsStateWithLifecycle()
+    val shownSheet =
+        remember(chordSheet, chordShifts[lyricsData.videoId], chordDelays[lyricsData.videoId]) {
+            chordSheet?.let {
+                val shift = com.maxrave.domain.RvxChords.shiftFor(lyricsData.videoId, it, chordShifts)
+                com.maxrave.domain.RvxChords.view(it, shift, chordDelays[lyricsData.videoId] ?: 0)
+            }
+        }
     val playerControls by koinInject<MediaPlayerHandler>().controlState.collectAsStateWithLifecycle()
     // Chords come from the sound itself, so the lyrics delay does not move them.
     val chordPlayhead = rememberSweepPlayhead(current.current + SWEEP_LEAD_MS, running = chordsOn && playerControls.isPlaying)
@@ -634,15 +641,15 @@ fun LyricsView(
                 val lineTo = displayLines.lines.getOrNull(index + 1)?.startTimeMs?.toLongOrNull() ?: Long.MAX_VALUE
                 // Lyric times plus the delay the user set are moments in the audio.
                 val lineChords =
-                    remember(chordSheet, chordShift, lineFrom, lineTo, lyricsOffsetMs) {
-                        if (chordSheet == null || lineFrom == null || lineTo <= lineFrom) {
+                    remember(shownSheet, lineFrom, lineTo, lyricsOffsetMs) {
+                        if (shownSheet == null || lineFrom == null || lineTo <= lineFrom) {
                             emptyList()
                         } else {
                             com.maxrave.domain.RvxChords.between(
-                                chordSheet,
+                                shownSheet,
                                 lineFrom + lyricsOffsetMs,
                                 if (lineTo == Long.MAX_VALUE) lineTo else lineTo + lyricsOffsetMs,
-                            ).map { it.copy(name = com.maxrave.domain.RvxChords.transpose(it.name, chordShift)) }
+                            )
                         }
                     }
                 val showChords = chordsOn
