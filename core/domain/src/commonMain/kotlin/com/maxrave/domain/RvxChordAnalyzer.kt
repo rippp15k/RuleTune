@@ -12,7 +12,9 @@ import kotlin.math.sqrt
  * Reads a whole song at once and writes down its major and minor chords with their times, so they can be
  * shown before they are played. An estimate from the sound, not the official chart.
  *
- * The result has one entry for every beat, so a player can see when to strum and not only what.
+ * The result has one entry for every beat, so a player can see when to strum and not only what. A beat
+ * where no pitched note is struck (held, only drums, silent) is marked so, and nothing is strummed there.
+ * The sound alone does not tell a guitar from another instrument.
  *
  * Seeing the whole song is what makes it steadier than listening live: the tuning and the key are measured
  * first, and each moment is then named with what comes before and after it in mind.
@@ -22,6 +24,7 @@ object RvxChordAnalyzer {
     private const val HOP = 1024
     private const val SILENCE = 24
     private const val SWITCH_COST = 1.0f
+    private const val STRUCK_RISE = 0.15f
     private val NOTES = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
     private class Peaks(val notes: FloatArray, val weights: FloatArray, val loudness: Float)
@@ -125,7 +128,61 @@ object RvxChordAnalyzer {
         for (i in 1 until names.size) if (names[i] != names[i - 1]) changes[i % 4]++
         var first = 0
         for (p in 1 until 4) if (changes[p] > changes[first]) first = p
-        return beats.indices.map { RvxChords.Heard(beats[it], names[it], it % 4 == first) }
+        val struck = struck(pcm, rate, beats)
+        return beats.indices.map { RvxChords.Heard(beats[it], names[it], it % 4 == first, struck[it] && names[it].isNotEmpty()) }
+    }
+
+    /**
+     * Whether a pitched note is struck on each beat. What sounds just after it is compared with just
+     * before it; only what is still there a moment later counts, which leaves out drum hits.
+     */
+    private fun struck(
+        pcm: ShortArray,
+        rate: Int,
+        beats: List<Long>,
+    ): BooleanArray {
+        val window = rate * 128 / 1_000
+        val hann = FloatArray(window) { (0.5 - 0.5 * cos(2 * PI * it / (window - 1))).toFloat() }
+        val cosine = FloatArray(SIZE / 2) { cos(-2 * PI * it / SIZE).toFloat() }
+        val sine = FloatArray(SIZE / 2) { sin(-2 * PI * it / SIZE).toFloat() }
+        // Above the bass drum and the bass, up to where a guitar's chords sit.
+        val first = 150 * SIZE / rate
+        val last = 1_500 * SIZE / rate
+
+        fun spectrum(start: Int): FloatArray {
+            val real = FloatArray(SIZE)
+            val imaginary = FloatArray(SIZE)
+            for (i in 0 until window) {
+                val at = start + i
+                if (at >= 0 && at < pcm.size) real[i] = pcm[at] / 32768f * hann[i]
+            }
+            transform(real, imaginary, cosine, sine)
+            return FloatArray(last - first) { sqrt(real[first + it] * real[first + it] + imaginary[first + it] * imaginary[first + it]) }
+        }
+        val rise = FloatArray(beats.size)
+        val level = FloatArray(beats.size)
+        val clear = BooleanArray(beats.size)
+        for (i in beats.indices) {
+            val at = (beats[i] * rate / 1_000).toInt()
+            val before = spectrum(at - window - rate / 20)
+            val soon = spectrum(at + rate * 3 / 100)
+            val later = spectrum(at + rate * 11 / 100)
+            var gained = 0f
+            var held = 0f
+            for (bin in soon.indices) {
+                val lasting = minOf(soon[bin], later[bin])
+                held += lasting
+                gained += (lasting - before[bin]).coerceAtLeast(0f)
+            }
+            // Pitched notes stand well above the rest; noise and cymbals do not.
+            var peak = 0f
+            for (bin in soon.indices) peak = maxOf(peak, minOf(soon[bin], later[bin]))
+            clear[i] = held > 0f && peak * soon.size > held * 6f
+            level[i] = held
+            rise[i] = if (held > 0f) gained / held else 0f
+        }
+        val usual = level.sorted().getOrElse(level.size / 2) { 0f }
+        return BooleanArray(beats.size) { clear[it] && rise[it] > STRUCK_RISE && level[it] > usual * 0.2f }
     }
 
     /**

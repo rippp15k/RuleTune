@@ -16,10 +16,10 @@ object RvxChords {
     val failed = MutableStateFlow<Set<String>>(emptySet())
 
     /** The chord of the beat at [ms]; [down] marks the first beat of a bar; an empty name is silence. */
-    data class Heard(val ms: Long, val name: String, val down: Boolean = false)
+    data class Heard(val ms: Long, val name: String, val down: Boolean = false, val struck: Boolean = true)
 
     /** One beat as written under a line: it fills from [from] until [to]. */
-    data class Span(val from: Long, val to: Long, val name: String, val down: Boolean = false)
+    data class Span(val from: Long, val to: Long, val name: String, val down: Boolean = false, val struck: Boolean = true)
 
     /** Practising: how fast the song is played while the chords are on, 1 being normal. */
     val speed = MutableStateFlow(1f)
@@ -136,7 +136,7 @@ object RvxChords {
             val beat = sheet[i]
             if (beat.ms < from - 150 || beat.ms >= end || beat.name.isEmpty()) continue
             val next = sheet.getOrNull(i + 1)?.ms ?: (beat.ms + 600)
-            out += Span(beat.ms, minOf(next, beat.ms + 2_000), beat.name, beat.down)
+            out += Span(beat.ms, minOf(next, beat.ms + 2_000), beat.name, beat.down, beat.struck)
             if (out.size == 48) break
         }
         return out

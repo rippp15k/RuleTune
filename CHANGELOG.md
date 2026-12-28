@@ -1,6 +1,7 @@
 # Changelog RvxMusic
 
 ## Terbaru
+- Kotak chord hanya berisi chord kalau ada petikan di ketukan itu; kalau cuma ditahan, drum, atau sunyi, tampil titik.
 - Chord ditulis per ketukan (satu kotak satu genjreng) dalam bar isi 4, dengan bar berikutnya terlihat duluan.
 - Hasil baca chord, capo, dan timing per lagu disimpan di HP.
 - Mode latihan: putar pelan 0.75x atau 0.5x, dan ulang bagian tertentu.

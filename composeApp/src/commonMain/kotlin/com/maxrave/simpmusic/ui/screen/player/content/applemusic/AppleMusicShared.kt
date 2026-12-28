@@ -1194,7 +1194,7 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.clickable { diagramShown = !diagramShown },
                 ) {
-                    // One box, one strum: the white one is now.
+                    // One box, one beat: the white one is now, and a chord name in it means strum.
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         bar.forEachIndexed { i, beat ->
                             val now = start + i == current
@@ -1209,7 +1209,12 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     androidx.compose.material3.Text(
-                                        text = beat.name.ifEmpty { "–" },
+                                        text =
+                                            when {
+                                                beat.name.isEmpty() -> "–"
+                                                beat.struck -> beat.name
+                                                else -> "·"
+                                            },
                                         color = if (now) Color.Black else Color.White,
                                         fontSize = if (now) 22.sp else 18.sp,
                                         fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
@@ -1223,8 +1228,27 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
                             }
                         }
                     }
+                    if (bar.none { it.struck }) {
+                        androidx.compose.material3.Text(
+                            text = "Ga ada petikan di sini, diem dulu",
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 12.sp,
+                        )
+                    }
                     androidx.compose.material3.Text(
-                        text = if (after.isEmpty()) "" else "Lanjut:  " + after.joinToString("  ") { it.name.ifEmpty { "–" } },
+                        text =
+                            if (after.isEmpty()) {
+                                ""
+                            } else {
+                                "Lanjut:  " +
+                                    after.joinToString("  ") {
+                                        when {
+                                            it.name.isEmpty() -> "–"
+                                            it.struck -> it.name
+                                            else -> "·"
+                                        }
+                                    }
+                            },
                         color = Color.White.copy(alpha = 0.55f),
                         fontSize = 13.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,

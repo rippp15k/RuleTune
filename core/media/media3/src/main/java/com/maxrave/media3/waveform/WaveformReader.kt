@@ -98,12 +98,14 @@ internal class WaveformReader(
             if (mediaId.isBlank() || LiveStreamRegistry.isLive(mediaId)) return@withContext null
             val name = mediaId.replace(UNSAFE_FILE_CHARS, "_")
             // Kept with the app's files, not its cache: clearing the cache must not mean reading again.
-            val stored = File(File(context.filesDir, "rvxchords").apply { mkdirs() }, "$name.beats")
+            val stored = File(File(context.filesDir, "rvxchords").apply { mkdirs() }, "$name.strum")
             if (stored.isFile) {
-                // "time name", with a star after the time on the first beat of a bar.
+                // "time name"; after the time a star marks the first beat of a bar, a tilde a beat not struck.
                 return@withContext stored.readLines().mapNotNull { line ->
                     val time = line.substringBefore(' ')
-                    time.removeSuffix("*").toLongOrNull()?.let { RvxChords.Heard(it, line.substringAfter(' ', ""), time.endsWith("*")) }
+                    time.trimEnd('*', '~').toLongOrNull()?.let {
+                        RvxChords.Heard(it, line.substringAfter(' ', ""), '*' in time, '~' !in time)
+                    }
                 }
             }
             decodeLock.withLock {
@@ -113,7 +115,7 @@ internal class WaveformReader(
                     if (!download(mediaId, audio)) return@withLock null
                     val pcm = decode(audio)?.pcm ?: return@withLock null
                     val found = RvxChordAnalyzer.analyze(pcm, TrackStructureAnalyzer.SAMPLE_RATE)
-                    stored.writeText(found.joinToString("\n") { "${it.ms}${if (it.down) "*" else ""} ${it.name}" })
+                    stored.writeText(found.joinToString("\n") { "${it.ms}${if (it.down) "*" else ""}${if (it.struck) "" else "~"} ${it.name}" })
                     found
                 } catch (e: CancellationException) {
                     throw e

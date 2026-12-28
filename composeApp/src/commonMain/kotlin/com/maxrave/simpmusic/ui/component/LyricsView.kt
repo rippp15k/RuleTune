@@ -902,13 +902,15 @@ private fun RvxChordLine(
         modifier = modifier.fillMaxWidth().padding(bottom = 8.dp),
     ) {
         chords.forEachIndexed { i, chord ->
+            // A dot for a beat where nothing is struck.
+            val label = if (chord.struck) chord.name else "·"
             // A line between bars, as on a chord sheet.
             if (chord.down && i > 0) Text("|", style = style, color = Color.White.copy(alpha = 0.25f))
             Box {
-                Text(chord.name, style = style, color = Color.White.copy(alpha = 0.45f))
+                Text(label, style = style, color = Color.White.copy(alpha = 0.45f))
                 if (playhead != null) {
                     Text(
-                        chord.name,
+                        label,
                         style = style,
                         color = Color.White,
                         modifier =
