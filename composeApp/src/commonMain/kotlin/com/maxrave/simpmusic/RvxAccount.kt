@@ -9,6 +9,9 @@ object RvxAccount {
     var signOut: () -> Unit = {}
     var openProfile: () -> Unit = {}
     var importPlaylist: () -> Unit = {}
+
+    /** Makes a picture of the listening streak and opens the share sheet. */
+    var shareStreak: (days: Int) -> Unit = {}
     val importing = MutableStateFlow(false)
 
     /** Counts changes that arrived from the account, so open lists can reload. */

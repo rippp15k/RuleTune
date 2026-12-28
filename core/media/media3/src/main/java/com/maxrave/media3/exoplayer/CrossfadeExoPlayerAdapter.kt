@@ -63,6 +63,10 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -510,6 +514,58 @@ internal class CrossfadeExoPlayerAdapter(
                     }
                 if (next != null && next != id) readChords(next)
             }
+        }
+
+    // The capo and timing picked for each song are kept on the phone.
+    private val chordChoices =
+        coroutineScope.launch(Dispatchers.IO) {
+            val store = context.getSharedPreferences("rvx_chords", Context.MODE_PRIVATE)
+            listOf("shift" to com.maxrave.domain.RvxChords.shifts, "delay" to com.maxrave.domain.RvxChords.delays)
+                .forEach { (key, flow) ->
+                    flow.value =
+                        store
+                            .getString(key, "")
+                            .orEmpty()
+                            .lines()
+                            .mapNotNull { line ->
+                                line.substringAfterLast(' ').toIntOrNull()?.let { line.substringBeforeLast(' ') to it }
+                            }.toMap() + flow.value
+                    launch {
+                        flow.collect { map ->
+                            store.edit().putString(key, map.entries.joinToString("\n") { "${it.key} ${it.value}" }).apply()
+                        }
+                    }
+                }
+        }
+
+    // Practice speed, only while the chords are on; the user's own speed comes back afterwards.
+    private val chordSpeed =
+        coroutineScope.launch(Dispatchers.Main) {
+            var changed = false
+            com.maxrave.domain.RvxChords.speed
+                .combine(com.maxrave.domain.RvxChords.enabled) { speed, on -> if (on) speed else 1f }
+                .distinctUntilChanged()
+                .collect { wanted ->
+                    if (wanted == 1f && !changed) return@collect
+                    changed = wanted != 1f
+                    val speed = if (changed) wanted else dataStoreManager.playbackSpeed.first()
+                    playbackParameters = GenericPlaybackParameters(speed, playbackParameters.pitch)
+                }
+        }
+
+    // Repeats the chosen part of a song.
+    private val chordLoop =
+        coroutineScope.launch(Dispatchers.Main) {
+            com.maxrave.domain.RvxChords.loop
+                .combine(com.maxrave.domain.RvxChords.enabled) { loop, on -> loop.takeIf { on } }
+                .collectLatest { loop ->
+                    if (loop == null) return@collectLatest
+                    while (true) {
+                        delay(40)
+                        if (currentMediaItem?.mediaId != loop.videoId) continue
+                        if (isPlaying && currentPosition >= loop.to) seekTo(loop.from)
+                    }
+                }
         }
 
     private suspend fun readChords(id: String) {

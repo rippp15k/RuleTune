@@ -1136,6 +1136,14 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
     }
     val controls by koinInject<com.maxrave.domain.mediaservice.handler.MediaPlayerHandler>().controlState.collectAsStateWithLifecycle()
     val playhead = rememberSweepPlayhead(positionMs, running = controls.isPlaying)
+    var settingsShown by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    var loopFrom by androidx.compose.runtime.remember(videoId) {
+        androidx.compose.runtime.mutableStateOf<Long?>(null)
+    }
+    val speed by com.maxrave.domain.RvxChords.speed.collectAsStateWithLifecycle()
+    val loop by com.maxrave.domain.RvxChords.loop.collectAsStateWithLifecycle()
     val read = sheets[videoId]
     // Unless another was picked, the key that is easiest for a beginner.
     val shift =
@@ -1167,48 +1175,111 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
                 color = Color.White.copy(alpha = 0.7f),
             )
         } else {
-            val now = sheet.getOrNull(current)?.name?.takeIf { it.isNotEmpty() }
-            val next = sheet.drop(current + 1).filter { it.name.isNotEmpty() }.take(3)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            // The bar being played: from its first beat, four boxes.
+            var start = current.coerceAtLeast(0)
+            var back = 0
+            while (start > 0 && back < 3 && !sheet[start].down) {
+                start--
+                back++
+            }
+            val bar = sheet.drop(start).take(4)
+            val after = sheet.drop(start + 4).take(4)
+            val playing = sheet.getOrNull(current)?.name?.takeIf { it.isNotEmpty() }
+            val coming = sheet.drop(current + 1).firstOrNull { it.name.isNotEmpty() }?.name
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Before the first chord the diagram already shows it, so the fingers can get there.
-                if (diagramShown) RvxChordDiagram((now ?: next.firstOrNull()?.name)?.let(com.maxrave.domain.RvxChords::shape))
-                Box(
-                    modifier =
-                        Modifier
-                            .width(76.dp)
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .clickable { diagramShown = !diagramShown }
-                            .padding(vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
+                if (diagramShown) RvxChordDiagram((playing ?: coming)?.let(com.maxrave.domain.RvxChords::shape))
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.clickable { diagramShown = !diagramShown },
                 ) {
+                    // One box, one strum: the white one is now.
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        bar.forEachIndexed { i, beat ->
+                            val now = start + i == current
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .width(50.dp)
+                                            .height(46.dp)
+                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                            .background(if (now) Color.White else Color.White.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    androidx.compose.material3.Text(
+                                        text = beat.name.ifEmpty { "–" },
+                                        color = if (now) Color.Black else Color.White,
+                                        fontSize = if (now) 22.sp else 18.sp,
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+                                    )
+                                }
+                                androidx.compose.material3.Text(
+                                    text = "${i + 1}",
+                                    color = Color.White.copy(alpha = if (now) 1f else 0.5f),
+                                    fontSize = 11.sp,
+                                )
+                            }
+                        }
+                    }
                     androidx.compose.material3.Text(
-                        text = now ?: "–",
-                        color = Color.Black,
-                        fontSize = 26.sp,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
-                    )
-                }
-                next.forEachIndexed { i, heard ->
-                    androidx.compose.material3.Text(
-                        text = heard.name,
-                        color = Color.White.copy(alpha = if (i == 0) 0.85f else 0.4f),
-                        fontSize = if (i == 0) 20.sp else 16.sp,
+                        text = if (after.isEmpty()) "" else "Lanjut:  " + after.joinToString("  ") { it.name.ifEmpty { "–" } },
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 13.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     )
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RvxChordChip("−") { setShift(shift - 1) }
                 RvxChordChip(rvxCapoLabel(shift)) { toggleOwnKey(videoId, shift) }
-                RvxChordChip("+") { setShift(shift + 1) }
+                RvxChordChip(if (settingsShown) "Tutup" else "Atur") { settingsShown = !settingsShown }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RvxChordChip("Cepetin") { setDelay(delayMs - 200) }
-                RvxChordChip(
-                    if (delayMs == 0) "Timing pas" else "${if (delayMs > 0) "+" else "−"}${kotlin.math.abs(delayMs) / 1000}.${kotlin.math.abs(delayMs) % 1000 / 100} dtk",
-                ) { setDelay(0) }
-                RvxChordChip("Lambatin") { setDelay(delayMs + 200) }
+            if (settingsShown) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RvxChordChip("Nada −") { setShift(shift - 1) }
+                    RvxChordChip("Nada +") { setShift(shift + 1) }
+                    RvxChordChip("Cepetin") { setDelay(delayMs - 100) }
+                    RvxChordChip("Lambatin") { setDelay(delayMs + 100) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RvxChordChip(
+                        when (speed) {
+                            1f -> "Kecepatan normal"
+                            0.75f -> "Pelan 0.75x"
+                            else -> "Pelan 0.5x"
+                        },
+                    ) {
+                        com.maxrave.domain.RvxChords.speed.value =
+                            when (speed) {
+                                1f -> 0.75f
+                                0.75f -> 0.5f
+                                else -> 1f
+                            }
+                    }
+                    // First tap marks this bar as the start, the second this bar as the end, the third stops.
+                    val repeating = loop?.videoId == videoId
+                    RvxChordChip(
+                        when {
+                            repeating -> "Stop ulang"
+                            loopFrom != null -> "Sampai sini"
+                            else -> "Ulang dari sini"
+                        },
+                    ) {
+                        val barStart = bar.firstOrNull()?.ms
+                        val barEnd = after.firstOrNull()?.ms ?: bar.lastOrNull()?.ms?.plus(600)
+                        val from = loopFrom
+                        when {
+                            repeating -> com.maxrave.domain.RvxChords.loop.value = null
+                            from == null -> loopFrom = barStart
+                            barEnd != null && barEnd > from -> {
+                                com.maxrave.domain.RvxChords.loop.value = com.maxrave.domain.RvxChords.Loop(videoId, from, barEnd)
+                                loopFrom = null
+                            }
+                            else -> loopFrom = barStart
+                        }
+                    }
+                }
             }
         }
     }

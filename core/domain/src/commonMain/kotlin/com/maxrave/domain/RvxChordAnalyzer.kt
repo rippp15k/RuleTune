@@ -12,6 +12,8 @@ import kotlin.math.sqrt
  * Reads a whole song at once and writes down its major and minor chords with their times, so they can be
  * shown before they are played. An estimate from the sound, not the official chart.
  *
+ * The result has one entry for every beat, so a player can see when to strum and not only what.
+ *
  * Seeing the whole song is what makes it steadier than listening live: the tuning and the key are measured
  * first, and each moment is then named with what comes before and after it in mind.
  */
@@ -20,12 +22,14 @@ object RvxChordAnalyzer {
     private const val HOP = 1024
     private const val SILENCE = 24
     private const val SWITCH_COST = 1.0f
-    private const val SHORTEST_MS = 400L
     private val NOTES = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
     private class Peaks(val notes: FloatArray, val weights: FloatArray, val loudness: Float)
 
-    /** [pcm] is mono 16 bit at [rate]. A silent stretch is an entry with an empty name. */
+    /**
+     * [pcm] is mono 16 bit at [rate]. One entry per beat; `down` marks the first beat of a bar; a silent
+     * beat has an empty name.
+     */
     fun analyze(
         pcm: ShortArray,
         rate: Int,
@@ -95,22 +99,96 @@ object RvxChordAnalyzer {
             state = from[t][state]
         }
 
-        val onsets = onsets(pcm, rate)
-        val out = ArrayList<RvxChords.Heard>()
-        for (t in 0 until frames) {
-            if (t > 0 && path[t] == path[t - 1]) continue
-            val middle = if (t == 0) 0L else (t * HOP + SIZE / 2) * 1000L / rate
-            val at = if (t == 0) 0L else snap(middle, onsets)
-            val name = if (path[t] == SILENCE) "" else NOTES[path[t] / 2] + if (path[t] % 2 == 1) "m" else ""
-            // A blink of a chord is noise: the newer one takes its place.
-            val previous = out.lastOrNull()
-            if (previous != null && at - previous.ms < SHORTEST_MS) {
-                out.removeAt(out.lastIndex)
-                if (out.lastOrNull()?.name != name) out += RvxChords.Heard(previous.ms, name)
-            } else if (previous?.name != name) {
-                out += RvxChords.Heard(at, name)
+        val beats = beats(onsets(pcm, rate))
+        if (beats.isEmpty()) return emptyList()
+
+        // Each beat takes the chord that fills most of it.
+        val names = ArrayList<String>(beats.size)
+        val count = IntArray(states)
+        for (i in beats.indices) {
+            val from = beats[i]
+            val to = beats.getOrNull(i + 1) ?: (from + (if (i > 0) from - beats[i - 1] else 500L))
+            count.fill(0)
+            // The frame whose middle is nearest each tenth of the beat.
+            for (part in 1..9) {
+                val ms = from + (to - from) * part / 10
+                val frame = ((ms * rate / 1000 - SIZE / 2) / HOP).toInt().coerceIn(0, frames - 1)
+                count[path[frame]]++
+            }
+            var chosen = 0
+            for (s in 1 until states) if (count[s] > count[chosen]) chosen = s
+            names += if (chosen == SILENCE) "" else NOTES[chosen / 2] + if (chosen % 2 == 1) "m" else ""
+        }
+
+        // Bars are counted in four, starting where the chord changes most often: that is beat one.
+        val changes = IntArray(4)
+        for (i in 1 until names.size) if (names[i] != names[i - 1]) changes[i % 4]++
+        var first = 0
+        for (p in 1 until 4) if (changes[p] > changes[first]) first = p
+        return beats.indices.map { RvxChords.Heard(beats[it], names[it], it % 4 == first) }
+    }
+
+    /**
+     * The beat times. The tempo is the spacing at which the strikes best repeat; the beats are then the
+     * run of moments, about that far apart, that lands on the most strikes (after Ellis, 2007).
+     */
+    private fun beats(strength: FloatArray): List<Long> {
+        val n = strength.size
+        if (n < 200) return emptyList()
+        val smooth = FloatArray(n) { t ->
+            var sum = 0f
+            for (d in -3..3) sum += (strength.getOrElse(t + d) { 0f }) * (4 - kotlin.math.abs(d)) / 4f
+            sum
+        }
+        val mean = smooth.sum() / n
+        var spread = 0f
+        for (v in smooth) spread += (v - mean) * (v - mean)
+        spread = sqrt(spread / n)
+        if (spread <= 0f) return emptyList()
+        for (t in 0 until n) smooth[t] /= spread
+
+        // 60 to 180 beats a minute, in steps of 10 ms; middling tempos are a little preferred.
+        var period = 50
+        var best = -Float.MAX_VALUE
+        val centred = mean / spread
+        for (lag in 33..100) {
+            var sum = 0f
+            for (t in lag until n) sum += (smooth[t] - centred) * (smooth[t - lag] - centred)
+            val octaves = ln(lag / 55f) / ln(2f)
+            val value = sum / (n - lag) * kotlin.math.exp(-0.5f * (octaves / 0.9f) * (octaves / 0.9f))
+            if (value > best) {
+                best = value
+                period = lag
             }
         }
+
+        val total = FloatArray(n)
+        val back = IntArray(n) { -1 }
+        for (t in 0 until n) {
+            var top = 0f
+            var at = -1
+            for (p in (t - period * 2).coerceAtLeast(0)..(t - period / 2)) {
+                val off = ln((t - p).toFloat() / period)
+                val value = total[p] - 100f * off * off
+                if (at < 0 || value > top) {
+                    top = value
+                    at = p
+                }
+            }
+            total[t] = smooth[t] + if (at >= 0 && top > 0f) top else 0f
+            back[t] = if (top > 0f) at else -1
+        }
+        var t = (n - period).coerceAtLeast(0)
+        for (i in t until n) if (total[i] > total[t]) t = i
+        val out = ArrayList<Long>()
+        while (t >= 0) {
+            out += t * 10L
+            t = back[t]
+        }
+        out.reverse()
+        // Keep counting through a quiet opening and a fade at the end.
+        while (out.isNotEmpty() && out.first() >= period * 10L) out.add(0, out.first() - period * 10L)
+        while (out.isNotEmpty() && out.last() + period * 10L < n * 10L) out.add(out.last() + period * 10L)
         return out
     }
 
@@ -219,11 +297,11 @@ object RvxChordAnalyzer {
         }
     }
 
-    /** Times (ms) where something is struck: a strum, a kick, a new note. */
+    /** How hard something is struck at every 10 ms: a strum, a kick, a new note. */
     private fun onsets(
         pcm: ShortArray,
         rate: Int,
-    ): List<Long> {
+    ): FloatArray {
         val step = rate / 100
         val level = FloatArray(pcm.size / step) { n ->
             var sum = 0f
@@ -231,26 +309,9 @@ object RvxChordAnalyzer {
                 val edge = (pcm[i] - if (i > 0) pcm[i - 1].toInt() else 0) / 32768f
                 sum += edge * edge
             }
-            ln(1e-6f + sum / step)
+            ln(1e-4f + sum / step)
         }
-        val rise = FloatArray(level.size) { if (it == 0) 0f else (level[it] - level[it - 1]).coerceAtLeast(0f) }
-        val usual = if (rise.isEmpty()) 0f else rise.sum() / rise.size
-        return rise.indices.filter { rise[it] > usual * 3 && rise[it] > 0.7f }.map { it * 10L }
-    }
-
-    /** A chord change nearly always falls on a strike, so the nearest one is taken when it is close. */
-    private fun snap(
-        ms: Long,
-        onsets: List<Long>,
-    ): Long {
-        var low = 0
-        var high = onsets.size
-        while (low < high) {
-            val mid = (low + high) / 2
-            if (onsets[mid] < ms) low = mid + 1 else high = mid
-        }
-        val near = listOfNotNull(onsets.getOrNull(low - 1), onsets.getOrNull(low)).minByOrNull { kotlin.math.abs(it - ms) }
-        return if (near != null && kotlin.math.abs(near - ms) <= 180) near else ms
+        return FloatArray(level.size) { if (it == 0) 0f else (level[it] - level[it - 1]).coerceAtLeast(0f) }
     }
 
     private fun transform(

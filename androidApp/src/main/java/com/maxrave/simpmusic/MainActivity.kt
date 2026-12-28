@@ -255,6 +255,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WelcomeActivity.bind(this)
+        RvxAccount.shareStreak = { days -> RvxStreakShare.share(applicationContext, days) }
         RvxAccount.importPlaylist = {
             applicationContext.startActivity(
                 Intent(applicationContext, ImportActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

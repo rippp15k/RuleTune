@@ -1,6 +1,10 @@
 # Changelog RvxMusic
 
 ## Terbaru
+- Chord ditulis per ketukan (satu kotak satu genjreng) dalam bar isi 4, dengan bar berikutnya terlihat duluan.
+- Hasil baca chord, capo, dan timing per lagu disimpan di HP.
+- Mode latihan: putar pelan 0.75x atau 0.5x, dan ulang bagian tertentu.
+- Tombol Bagikan di kartu streak: gambar api dan jumlah hari.
 - Chord otomatis ditampilkan dalam kunci termudah untuk pemula; diagram sudah tampil sejak awal lagu.
 - Tombol Cepetin dan Lambatin untuk menggeser timing chord per lagu.
 - Chord lagu berikutnya dibaca duluan.

@@ -101,6 +101,21 @@ private fun RvxStreakCard(indonesian: Boolean) {
                     fontSize = 12.sp,
                 )
             }
+            if (streak > 0) {
+                Text(
+                    if (indonesian) "Bagikan" else "Share",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier =
+                        Modifier
+                            .rvxPress(0.92f)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+                            .clickable { com.maxrave.simpmusic.RvxAccount.shareStreak(streak) }
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
         }
         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
             val names = if (indonesian) listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min") else listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")

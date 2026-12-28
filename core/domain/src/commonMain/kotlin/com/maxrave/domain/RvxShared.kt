@@ -15,11 +15,19 @@ object RvxChords {
     /** Songs whose audio could not be read. */
     val failed = MutableStateFlow<Set<String>>(emptySet())
 
-    /** A chord from [ms] on; an empty name is silence. */
-    data class Heard(val ms: Long, val name: String)
+    /** The chord of the beat at [ms]; [down] marks the first beat of a bar; an empty name is silence. */
+    data class Heard(val ms: Long, val name: String, val down: Boolean = false)
 
-    /** A chord as written under one line: it fills from [from] until [to]. */
-    data class Span(val from: Long, val to: Long, val name: String)
+    /** One beat as written under a line: it fills from [from] until [to]. */
+    data class Span(val from: Long, val to: Long, val name: String, val down: Boolean = false)
+
+    /** Practising: how fast the song is played while the chords are on, 1 being normal. */
+    val speed = MutableStateFlow(1f)
+
+    /** A part of a song played over and over. */
+    data class Loop(val videoId: String, val from: Long, val to: Long)
+
+    val loop = MutableStateFlow<Loop?>(null)
 
     /**
      * The shift picked by hand for a song, in semitones; negative is the same as a capo on that fret.
@@ -85,9 +93,9 @@ object RvxChords {
         delayMs: Int,
     ): List<Heard> =
         sheet.map {
-            Heard(
-                if (it.ms == 0L) 0L else (it.ms + delayMs).coerceAtLeast(0L),
-                if (it.name.isEmpty()) "" else transpose(it.name, shift),
+            it.copy(
+                ms = (it.ms + delayMs).coerceAtLeast(0L),
+                name = if (it.name.isEmpty()) "" else transpose(it.name, shift),
             )
         }
 
@@ -116,25 +124,22 @@ object RvxChords {
         sheets.value = kept + (videoId to sheet)
     }
 
-    /** The chords of one line, from [from] up to [to]: the one still ringing when it starts, then each change. */
+    /** The beats of one line, from [from] up to [to]. A beat just before the line starts belongs to it. */
     fun between(
         sheet: List<Heard>,
         from: Long,
         to: Long,
     ): List<Span> {
-        val ringing = sheet.lastOrNull { it.ms <= from }
-        val changes = sheet.filter { it.ms > from && it.ms < to }
-        val starts = listOfNotNull(ringing?.copy(ms = from)) + changes
-        // Where the last chord of the line stops: the next change in the song, or the end of the line.
-        val after = sheet.firstOrNull { it.ms >= to }?.ms ?: Long.MAX_VALUE
-        return starts.mapIndexedNotNull { i, heard ->
-            if (heard.name.isEmpty()) {
-                null
-            } else {
-                val end = starts.getOrNull(i + 1)?.ms ?: minOf(to, after, heard.ms + 4_000)
-                Span(heard.ms, end, heard.name)
-            }
-        }.take(16)
+        val end = if (to == Long.MAX_VALUE) to else to - 150
+        val out = ArrayList<Span>()
+        for (i in sheet.indices) {
+            val beat = sheet[i]
+            if (beat.ms < from - 150 || beat.ms >= end || beat.name.isEmpty()) continue
+            val next = sheet.getOrNull(i + 1)?.ms ?: (beat.ms + 600)
+            out += Span(beat.ms, minOf(next, beat.ms + 2_000), beat.name, beat.down)
+            if (out.size == 48) break
+        }
+        return out
     }
 }
 

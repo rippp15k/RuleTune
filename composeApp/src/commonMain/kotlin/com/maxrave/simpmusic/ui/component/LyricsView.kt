@@ -896,12 +896,14 @@ private fun RvxChordLine(
     playhead: State<Long>?,
     modifier: Modifier = Modifier,
 ) {
-    val style = typo().headlineMedium.copy(fontSize = 22.sp, fontWeight = FontWeight.Black)
+    val style = typo().headlineMedium.copy(fontSize = 20.sp, fontWeight = FontWeight.Black)
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(22.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.fillMaxWidth().padding(bottom = 8.dp),
     ) {
-        chords.forEach { chord ->
+        chords.forEachIndexed { i, chord ->
+            // A line between bars, as on a chord sheet.
+            if (chord.down && i > 0) Text("|", style = style, color = Color.White.copy(alpha = 0.25f))
             Box {
                 Text(chord.name, style = style, color = Color.White.copy(alpha = 0.45f))
                 if (playhead != null) {
