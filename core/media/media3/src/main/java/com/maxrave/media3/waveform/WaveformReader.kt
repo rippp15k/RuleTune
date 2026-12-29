@@ -98,7 +98,7 @@ internal class WaveformReader(
             if (mediaId.isBlank() || LiveStreamRegistry.isLive(mediaId)) return@withContext null
             val name = mediaId.replace(UNSAFE_FILE_CHARS, "_")
             // Kept with the app's files, not its cache: clearing the cache must not mean reading again.
-            val stored = File(File(context.filesDir, "rvxchords").apply { mkdirs() }, "$name.guitar")
+            val stored = File(File(context.filesDir, "rvxchords").apply { mkdirs() }, "$name.guitar3")
             if (stored.isFile) {
                 // "time name"; after the time: * first beat of a bar, ~ not struck, ^ no guitar heard.
                 return@withContext stored.readLines().mapNotNull { line ->

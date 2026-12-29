@@ -60,7 +60,7 @@ internal object GuitarDetector {
                     sum += scores[w]
                     peak = maxOf(peak, scores[w])
                 }
-                sum / (to - from + 1) >= 0.06f || peak >= 0.2f
+                sum / (to - from + 1) >= 0.005f || peak >= 0.02f
             }
         }.onFailure { Logger.w("GuitarDetector", "Not run: ${it.message}") }.getOrNull()
 }

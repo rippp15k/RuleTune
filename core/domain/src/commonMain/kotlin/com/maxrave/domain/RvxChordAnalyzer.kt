@@ -24,7 +24,7 @@ object RvxChordAnalyzer {
     private const val HOP = 1024
     private const val SILENCE = 24
     private const val SWITCH_COST = 1.0f
-    private const val STRUCK_RISE = 0.15f
+    private const val STRUCK_RISE = 0.07f
     private val NOTES = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
     private class Peaks(val notes: FloatArray, val weights: FloatArray, val loudness: Float)
@@ -182,7 +182,7 @@ object RvxChordAnalyzer {
             rise[i] = if (held > 0f) gained / held else 0f
         }
         val usual = level.sorted().getOrElse(level.size / 2) { 0f }
-        return BooleanArray(beats.size) { clear[it] && rise[it] > STRUCK_RISE && level[it] > usual * 0.2f }
+        return BooleanArray(beats.size) { clear[it] && rise[it] > STRUCK_RISE && level[it] > usual * 0.05f }
     }
 
     /**
