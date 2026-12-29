@@ -524,6 +524,27 @@ internal class CrossfadeExoPlayerAdapter(
             launch {
                 com.maxrave.domain.RvxChords.guitarOnly.collect { store.edit().putBoolean("guitarHeardOnly", it).apply() }
             }
+            // What was rewritten by hand, one "song<tab>key<tab>value" a line.
+            fun parse(key: String) =
+                store
+                    .getString(key, "")
+                    .orEmpty()
+                    .lines()
+                    .mapNotNull { line -> line.split('\t', limit = 3).takeIf { it.size == 3 } }
+                    .groupBy { it[0] }
+            com.maxrave.domain.RvxChords.fixes.value =
+                parse("fixes").mapValues { song -> song.value.mapNotNull { row -> row[1].toLongOrNull()?.let { it to row[2] } }.toMap() }
+            com.maxrave.domain.RvxLyricEdits.edits.value = parse("lyricEdits").mapValues { song -> song.value.associate { it[1] to it[2] } }
+
+            fun <K> save(
+                key: String,
+                map: Map<String, Map<K, String>>,
+            ) = store
+                .edit()
+                .putString(key, map.entries.flatMap { song -> song.value.entries.map { "${song.key}\t${it.key}\t${it.value}" } }.joinToString("\n"))
+                .apply()
+            launch { com.maxrave.domain.RvxChords.fixes.collect { save("fixes", it) } }
+            launch { com.maxrave.domain.RvxLyricEdits.edits.collect { save("lyricEdits", it) } }
             listOf("shift" to com.maxrave.domain.RvxChords.shifts, "delay" to com.maxrave.domain.RvxChords.delays)
                 .forEach { (key, flow) ->
                     flow.value =

@@ -122,6 +122,8 @@ private fun RvxGuitarSheet(
     val loop by RvxChords.loop.collectAsStateWithLifecycle()
     val guitarOnly by RvxChords.guitarOnly.collectAsStateWithLifecycle()
     val read = sheets[videoId] ?: return
+    val fixes by RvxChords.fixes.collectAsStateWithLifecycle()
+    var fixing by rememberSaveable { mutableStateOf(false) }
     val id = rvxIndonesian()
     val shift = RvxChords.shiftFor(videoId, read, shifts)
     val delayMs = delays[videoId] ?: 0
@@ -199,7 +201,7 @@ private fun RvxGuitarSheet(
                 ) { RvxChords.speed.value = speeds[it] }
 
                 // The bar being played, on the sheet as it is shown.
-                val shown = RvxChords.view(read, shift, delayMs, guitarOnly)
+                val shown = RvxChords.view(read, shift, delayMs, guitarOnly, fixes[videoId].orEmpty())
                 var start = shown.indexOfLast { it.ms <= positionMs + 80 }.coerceAtLeast(0)
                 var back = 0
                 while (start > 0 && back < 3 && !shown[start].down) {
@@ -235,6 +237,14 @@ private fun RvxGuitarSheet(
                     }
                 }
 
+                Section("Chord", colors)
+                ActionRow(
+                    title = if (id) "Perbaiki chord" else "Correct the chords",
+                    subtitle = if (id) "Ganti chord yang salah, tersimpan di ponsel" else "Replace a wrong chord, kept on this phone",
+                    action = if (id) "Buka" else "Open",
+                    colors = colors,
+                ) { fixing = true }
+
                 Section(if (id) "Tampilan" else "Display", colors)
                 if (onDiagram != null) {
                     ToggleRow(
@@ -256,6 +266,7 @@ private fun RvxGuitarSheet(
             EndOfModalBottomSheet()
         }
     }
+    if (fixing) RvxChordFixSheet(videoId, positionMs) { fixing = false }
 }
 
 private fun timingLabel(

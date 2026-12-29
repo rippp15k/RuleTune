@@ -38,6 +38,18 @@ object RvxChords {
      */
     val shifts = MutableStateFlow<Map<String, Int>>(emptyMap())
 
+    /**
+     * Chords put right by hand: for a song, the beat's own time and its chord in the recording's key.
+     * They win over what was read.
+     */
+    val fixes = MutableStateFlow<Map<String, Map<Long, String>>>(emptyMap())
+
+    /** A fix still belongs to its beat if a newer reading moved that beat a little. */
+    fun fixFor(
+        fixes: Map<Long, String>,
+        ms: Long,
+    ): String? = fixes[ms] ?: fixes.entries.firstOrNull { kotlin.math.abs(it.key - ms) <= 120 }?.value
+
     /** How many milliseconds later than read a song's chords are shown; negative is earlier. */
     val delays = MutableStateFlow<Map<String, Int>>(emptyMap())
 
@@ -95,8 +107,11 @@ object RvxChords {
         shift: Int,
         delayMs: Int,
         onlyGuitar: Boolean = guitarOnly.value,
+        fixed: Map<Long, String> = emptyMap(),
     ): List<Heard> =
-        sheet.map {
+        sheet.map { read ->
+            val fix = if (fixed.isEmpty()) null else fixFor(fixed, read.ms)
+            val it = if (fix == null) read else read.copy(name = fix, struck = fix.isNotEmpty(), guitar = true)
             it.copy(
                 struck = it.struck && (it.guitar || !onlyGuitar),
                 ms = (it.ms + delayMs).coerceAtLeast(0L),
@@ -145,6 +160,31 @@ object RvxChords {
             if (out.size == 48) break
         }
         return out
+    }
+}
+
+/**
+ * Lyric lines rewritten by hand, for this phone only: the stored and shared lyrics are never changed.
+ * For a song, the line's [key] and the text shown instead.
+ */
+object RvxLyricEdits {
+    val edits = MutableStateFlow<Map<String, Map<String, String>>>(emptyMap())
+
+    fun key(
+        index: Int,
+        words: String,
+    ) = "$index:${words.hashCode()}"
+
+    /** A blank [text] brings the line's own words back. */
+    fun set(
+        videoId: String,
+        key: String,
+        text: String,
+    ) {
+        val clean = text.replace('\t', ' ').replace('\n', ' ').trim()
+        val song = edits.value[videoId].orEmpty()
+        val changed = if (clean.isEmpty()) song - key else song + (key to clean)
+        edits.value = if (changed.isEmpty()) edits.value - videoId else edits.value + (videoId to changed)
     }
 }
 

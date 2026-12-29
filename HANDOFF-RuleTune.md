@@ -45,6 +45,7 @@ Baca seluruh dokumen ini, lalu audit kode sebelum mengubah apa pun. Pakai bersam
 - Tidak ditemukan database chord bertiming yang terbuka. Situs Auvalys menyebut chord dibaca dari lagu di HP.
 
 ## 6. Status verifikasi
+- Belum di-build: panel Pengaturan gitar, Perbaiki chord, Ubah lirik, geser hapus antrean, tahan konfirmasi.
 - Build pernah gagal dua kali (Gradle `java.*`, fungsi ganda di SearchViewModel), keduanya sudah diperbaiki. Setelah itu pemilik mengomentari deteksi gitar di app, tapi belum mengirim hasil build secara eksplisit.
 - Perubahan ambang gitar (`guitar3`) dan label akurasi: **belum di-build/tes**.
 - Belum dikonfirmasi pemilik: cache turun ke ~200 MB, tombol Next di notifikasi/lock screen, pencarian lewat saran, streaming + unduhan offline, layar pilih bahasa, efek tekan, update dari app lama setelah rename.

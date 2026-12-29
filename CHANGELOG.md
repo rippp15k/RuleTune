@@ -1,6 +1,8 @@
 # Changelog RuleTune
 
 ## Terbaru
+- Chord yang salah bisa diperbaiki sendiri lewat Atur, lalu Perbaiki chord.
+- Lirik bisa diubah sendiri dari menu lagu. Hanya tampil di ponsel ini.
 - Bass tidak lagi ikut dibaca sebagai chord.
 - Geser lagu di antrean ke kiri untuk menghapusnya.
 - Hapus playlist, hapus lirik, bersihkan tembolok, hapus riwayat, dan keluar akun kini harus ditahan.

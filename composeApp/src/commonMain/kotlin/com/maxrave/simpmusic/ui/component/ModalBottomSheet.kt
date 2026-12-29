@@ -1462,6 +1462,7 @@ fun NowPlayingBottomSheet(
     var addToAPlaylist by remember { mutableStateOf(false) }
     var artist by remember { mutableStateOf(false) }
     var lyricsSources by remember { mutableStateOf(false) }
+    var editLyrics by remember { mutableStateOf(false) }
     var block by remember { mutableStateOf(false) }
     var sleepTimer by remember { mutableStateOf(false) }
     var sleepTimerWarning by remember { mutableStateOf(false) }
@@ -1583,6 +1584,10 @@ fun NowPlayingBottomSheet(
                 },
             )
         }
+    }
+
+    if (editLyrics) {
+        RvxLyricEditSheet(videoId = uiState.songUIState.videoId, onDismiss = { editLyrics = false })
     }
 
     if (lyricsSources) {
@@ -1810,6 +1815,12 @@ fun NowPlayingBottomSheet(
                             ) {
                                 lyricsSources = true
                             }
+                        }
+                    }
+                    if (changeLyricsSourcesEnable && !uiState.songUIState.isLive) {
+                        val indonesian = androidx.compose.ui.text.intl.Locale.current.language.let { it == "id" || it == "in" }
+                        ActionButton(icon = SimpIcons.Edit, text = null, textString = if (indonesian) "Ubah lirik" else "Edit lyrics") {
+                            editLyrics = true
                         }
                     }
                     // No lyrics are fetched for a live broadcast, so there is nothing to pick for one.

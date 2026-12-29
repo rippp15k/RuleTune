@@ -1145,9 +1145,11 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
         androidx.compose.runtime.remember(read, shifts[videoId]) {
             read?.let { com.maxrave.domain.RvxChords.shiftFor(videoId, it, shifts) } ?: 0
         }
+    val fixes by com.maxrave.domain.RvxChords.fixes.collectAsStateWithLifecycle()
+    val fixed = fixes[videoId].orEmpty()
     val sheet =
-        androidx.compose.runtime.remember(read, shift, delayMs, guitarOnly) {
-            read?.let { com.maxrave.domain.RvxChords.view(it, shift, delayMs, guitarOnly) }
+        androidx.compose.runtime.remember(read, shift, delayMs, guitarOnly, fixed) {
+            read?.let { com.maxrave.domain.RvxChords.view(it, shift, delayMs, guitarOnly, fixed) }
         }
     val current by androidx.compose.runtime.remember(sheet) {
         androidx.compose.runtime.derivedStateOf { sheet?.indexOfLast { it.ms <= playhead.value + 80 } ?: -1 }

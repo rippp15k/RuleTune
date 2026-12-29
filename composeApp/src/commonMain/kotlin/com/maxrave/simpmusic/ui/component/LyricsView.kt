@@ -505,9 +505,23 @@ fun LyricsView(
     // long silence. Everything below counts indices against THIS list — the sung line, the blur
     // distance, the scroll target and the translation lookup — so the dots line is a line like any
     // other rather than something drawn on top of one.
+    // Lines rewritten by hand are swapped in here, on the way to the screen only.
+    val lyricEdits by com.maxrave.domain.RvxLyricEdits.edits.collectAsStateWithLifecycle()
+    val songEdits = lyricEdits[lyricsData.videoId].orEmpty()
+    val editedLines =
+        remember(lyricsData.lyrics.lines, songEdits) {
+            val changed = HashSet<Line>()
+            val lines =
+                lyricsData.lyrics.lines?.mapIndexed { i, line ->
+                    songEdits[com.maxrave.domain.RvxLyricEdits.key(i, line.words)]
+                        ?.let { line.copy(words = it, syllables = null).also(changed::add) }
+                        ?: line
+                }
+            lines to changed
+        }
     val displayLines =
-        remember(lyricsData.lyrics.lines, lyricsData.lyrics.syncType) {
-            buildDisplayLines(lyricsData.lyrics.lines, lyricsData.lyrics.syncType)
+        remember(editedLines, lyricsData.lyrics.syncType) {
+            buildDisplayLines(editedLines.first, lyricsData.lyrics.syncType)
         }
 
     val timedLineIndexes =
@@ -561,11 +575,13 @@ fun LyricsView(
     val chordShifts by com.maxrave.domain.RvxChords.shifts.collectAsStateWithLifecycle()
     val chordDelays by com.maxrave.domain.RvxChords.delays.collectAsStateWithLifecycle()
     val guitarOnly by com.maxrave.domain.RvxChords.guitarOnly.collectAsStateWithLifecycle()
+    val chordFixes by com.maxrave.domain.RvxChords.fixes.collectAsStateWithLifecycle()
+    val songFixes = chordFixes[lyricsData.videoId].orEmpty()
     val shownSheet =
-        remember(chordSheet, chordShifts[lyricsData.videoId], chordDelays[lyricsData.videoId], guitarOnly) {
+        remember(chordSheet, chordShifts[lyricsData.videoId], chordDelays[lyricsData.videoId], guitarOnly, songFixes) {
             chordSheet?.let {
                 val shift = com.maxrave.domain.RvxChords.shiftFor(lyricsData.videoId, it, chordShifts)
-                com.maxrave.domain.RvxChords.view(it, shift, chordDelays[lyricsData.videoId] ?: 0, guitarOnly)
+                com.maxrave.domain.RvxChords.view(it, shift, chordDelays[lyricsData.videoId] ?: 0, guitarOnly, songFixes)
             }
         }
     val playerControls by koinInject<MediaPlayerHandler>().controlState.collectAsStateWithLifecycle()
@@ -626,7 +642,8 @@ fun LyricsView(
                 // Translated lyrics: synced -> precomputed map by line index, unsynced -> by index.
                 val translatedText =
                     when {
-                        isInterlude || !translationOn -> null
+                        // A rewritten line's old translation would give it away.
+                        isInterlude || !translationOn || line in editedLines.second -> null
                         lyricsData.lyrics.syncType == "LINE_SYNCED" || lyricsData.lyrics.syncType == "RICH_SYNCED" ->
                             syncedTranslatedWordsByLineIndex[index]
                         else ->
