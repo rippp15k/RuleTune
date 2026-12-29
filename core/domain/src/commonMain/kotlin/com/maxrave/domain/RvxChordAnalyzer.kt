@@ -4,7 +4,7 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.ln
-import kotlin.math.roundToInt
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -17,13 +17,28 @@ import kotlin.math.sqrt
  * The sound alone does not tell a guitar from another instrument.
  *
  * Seeing the whole song is what makes it steadier than listening live: the tuning and the key are measured
- * first, and each moment is then named with what comes before and after it in mind.
+ * first, and each beat is then named with what comes before and after it in mind.
+ *
+ * A voice, bass or drums on top of the chords are pushed down first: only what holds still is kept (not a
+ * sliding, wavering voice or a drum hit), the broad noise is taken away, and each moment is explained as a
+ * sum of notes with their overtones, so an overtone is not counted as a note of its own.
  */
 object RvxChordAnalyzer {
     private const val SIZE = 4096
     private const val HOP = 1024
     private const val SILENCE = 24
-    private const val SWITCH_COST = 1.0f
+    // A change of chord on a beat costs this much, and less on the first beat of a bar.
+    private const val SWITCH_COST = 0.4f
+    private const val BAR_SHARE = 0.3f
+
+    // Notes looked for (MIDI numbers), the spectrum bins read, and how the salience is measured.
+    private const val LOW_NOTE = 28
+    private const val NOTE_COUNT = 68
+    private const val BINS = 1600
+    private const val STILL = 4
+    private const val FLOOR = 24
+    private const val OVERTONE = 0.5f
+    private const val PASSES = 15
     private const val STRUCK_RISE = 0.07f
     private val NOTES = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
@@ -53,83 +68,206 @@ object RvxChordAnalyzer {
         }
         val tuning = (atan2(y, x) / (2 * PI)).toFloat()
 
-        val chroma = Array(frames) { FloatArray(12) }
-        val bass = Array(frames) { FloatArray(12) }
-        val whole = FloatArray(12)
-        for (t in 0 until frames) {
-            val frame = peaks[t]
-            for (i in frame.notes.indices) {
-                val note = (frame.notes[i] - tuning).roundToInt()
-                if (note !in 36..88) continue
-                chroma[t][note % 12] += frame.weights[i]
-                if (note <= 52) bass[t][note % 12] += frame.weights[i]
-                whole[note % 12] += frame.weights[i]
-            }
-        }
-        val inKey = chordsOfKey(whole)
-
-        // One Viterbi pass: a change of chord has to earn its place over several moments.
-        val states = SILENCE + 1
-        var total = FloatArray(states)
-        val from = Array(frames) { IntArray(states) }
-        val around = FloatArray(12)
-        val low = FloatArray(12)
-        for (t in 0 until frames) {
-            around.fill(0f)
-            low.fill(0f)
-            for (n in (t - 2).coerceAtLeast(0)..(t + 2).coerceAtMost(frames - 1)) {
-                for (i in 0 until 12) {
-                    around[i] += chroma[n][i]
-                    low[i] += bass[n][i]
-                }
-            }
-            val scores = score(around, low, peaks[t].loudness, inKey)
-            var best = 0
-            for (s in 1 until states) if (total[s] > total[best]) best = s
-            val next = FloatArray(states)
-            for (s in 0 until states) {
-                val stay = t == 0 || total[s] >= total[best] - SWITCH_COST
-                from[t][s] = if (stay) s else best
-                next[s] = (if (stay) total[s] else total[best] - SWITCH_COST) + scores[s]
-            }
-            total = next
-        }
-        val path = IntArray(frames)
-        var state = 0
-        for (s in 1 until states) if (total[s] > total[state]) state = s
-        for (t in frames - 1 downTo 0) {
-            path[t] = state
-            state = from[t][state]
-        }
-
+        val salience = salience(pcm, rate, frames, tuning)
         val beats = beats(onsets(pcm, rate))
         if (beats.isEmpty()) return emptyList()
 
-        // Each beat takes the chord that fills most of it.
-        val names = ArrayList<String>(beats.size)
-        val count = IntArray(states)
+        // What sounds during each beat: the chord notes, and the bass on its own.
+        val chroma = Array(beats.size) { FloatArray(12) }
+        val bass = Array(beats.size) { FloatArray(12) }
+        val loudness = FloatArray(beats.size)
+        val whole = FloatArray(12)
         for (i in beats.indices) {
             val from = beats[i]
             val to = beats.getOrNull(i + 1) ?: (from + (if (i > 0) from - beats[i - 1] else 500L))
-            count.fill(0)
-            // The frame whose middle is nearest each tenth of the beat.
-            for (part in 1..9) {
-                val ms = from + (to - from) * part / 10
-                val frame = ((ms * rate / 1000 - SIZE / 2) / HOP).toInt().coerceIn(0, frames - 1)
-                count[path[frame]]++
+            // The frames whose middle falls inside the beat.
+            val first = (((from * rate / 1000 - SIZE / 2) + HOP - 1) / HOP).toInt().coerceIn(0, frames - 1)
+            val last = (((to * rate / 1000 - SIZE / 2) - 1) / HOP).toInt().coerceIn(first, frames - 1)
+            for (t in first..last) {
+                loudness[i] += peaks[t].loudness / (last - first + 1)
+                for (n in 0 until NOTE_COUNT) {
+                    val note = LOW_NOTE + n
+                    val value = salience[t][n] / (last - first + 1)
+                    if (note in 40..88) chroma[i][note % 12] += value
+                    if (note <= 52) bass[i][note % 12] += value
+                }
             }
-            var chosen = 0
-            for (s in 1 until states) if (count[s] > count[chosen]) chosen = s
-            names += if (chosen == SILENCE) "" else NOTES[chosen / 2] + if (chosen % 2 == 1) "m" else ""
+            for (note in 0 until 12) whole[note] += chroma[i][note] + bass[i][note]
         }
+        val inKey = chordsOfKey(whole)
+        val scores = Array(beats.size) { score(chroma[it], bass[it], loudness[it], inKey) }
 
         // Bars are counted in four, starting where the chord changes most often: that is beat one.
-        val changes = IntArray(4)
-        for (i in 1 until names.size) if (names[i] != names[i - 1]) changes[i % 4]++
-        var first = 0
-        for (p in 1 until 4) if (changes[p] > changes[first]) first = p
+        fun barStart(path: IntArray): Int {
+            val changes = IntArray(4)
+            for (i in 1 until path.size) if (path[i] != path[i - 1]) changes[i % 4]++
+            var first = 0
+            for (p in 1 until 4) if (changes[p] > changes[first]) first = p
+            return first
+        }
+        // Once to find the bars, and again with a change on a bar line made easier.
+        val rough = barStart(viterbi(scores) { SWITCH_COST })
+        val path = viterbi(scores) { if (it % 4 == rough) SWITCH_COST * BAR_SHARE else SWITCH_COST }
+        val names = path.map { if (it == SILENCE) "" else NOTES[it / 2] + if (it % 2 == 1) "m" else "" }
+        val first = barStart(path)
         val struck = struck(pcm, rate, beats)
         return beats.indices.map { RvxChords.Heard(beats[it], names[it], it % 4 == first, struck[it] && names[it].isNotEmpty()) }
+    }
+
+    /** The likeliest run of chords: a change has to earn its place. */
+    private fun viterbi(
+        scores: Array<FloatArray>,
+        cost: (Int) -> Float,
+    ): IntArray {
+        val states = SILENCE + 1
+        var total = scores[0].copyOf()
+        val from = Array(scores.size) { IntArray(states) }
+        for (t in 1 until scores.size) {
+            var best = 0
+            for (s in 1 until states) if (total[s] > total[best]) best = s
+            val price = cost(t)
+            val next = FloatArray(states)
+            for (s in 0 until states) {
+                val stay = total[s] >= total[best] - price
+                from[t][s] = if (stay) s else best
+                next[s] = (if (stay) total[s] else total[best] - price) + scores[t][s]
+            }
+            total = next
+        }
+        val path = IntArray(scores.size)
+        var state = 0
+        for (s in 1 until states) if (total[s] > total[state]) state = s
+        for (t in scores.size - 1 downTo 0) {
+            path[t] = state
+            state = from[t][state]
+        }
+        return path
+    }
+
+    /**
+     * How strongly each note sounds at every moment, with voice, drums and overtones pushed down. The
+     * overtone fit is non-negative least squares over one template per note (after Mauch and Dixon, 2010).
+     */
+    private fun salience(
+        pcm: ShortArray,
+        rate: Int,
+        frames: Int,
+        tuning: Float,
+    ): Array<FloatArray> {
+        val hann = FloatArray(SIZE) { (0.5 - 0.5 * cos(2 * PI * it / (SIZE - 1))).toFloat() }
+        val cosine = FloatArray(SIZE / 2) { cos(-2 * PI * it / SIZE).toFloat() }
+        val sine = FloatArray(SIZE / 2) { sin(-2 * PI * it / SIZE).toFloat() }
+
+        // Each note's template: its overtones up to 3 kHz, each a little weaker, kept as (bin, height).
+        val templates =
+            Array(NOTE_COUNT) { n ->
+                val shape = FloatArray(BINS)
+                val fundamental = 440f * 2f.pow((LOW_NOTE + n + tuning - 69f) / 12f)
+                var height = 1f
+                for (harmonic in 1..8) {
+                    val frequency = fundamental * harmonic
+                    if (frequency > 3_000f) break
+                    val at = frequency * SIZE / rate
+                    for (j in at.toInt() - 2 until at.toInt() + 4) {
+                        val distance = (j - at) / 2f
+                        if (j in 0 until BINS && kotlin.math.abs(distance) < 1f) shape[j] += height * 0.5f * (1f + cos(PI.toFloat() * distance))
+                    }
+                    height *= OVERTONE
+                }
+                var length = 0f
+                for (v in shape) length += v * v
+                if (length > 0f) for (j in shape.indices) shape[j] /= sqrt(length)
+                shape
+            }
+        val used = Array(NOTE_COUNT) { n -> (0 until BINS).filter { templates[n][it] > 0f }.toIntArray() }
+        val overlap =
+            Array(NOTE_COUNT) { a ->
+                FloatArray(NOTE_COUNT) { b ->
+                    var sum = 0f
+                    for (j in used[a]) sum += templates[a][j] * templates[b][j]
+                    sum
+                }
+            }
+
+        val real = FloatArray(SIZE)
+        val imaginary = FloatArray(SIZE)
+
+        fun magnitudes(t: Int): FloatArray {
+            // Past either end the song is mirrored.
+            val at = if (t < 0) -t - 1 else if (t >= frames) 2 * frames - 1 - t else t
+            val start = at.coerceIn(0, frames - 1) * HOP
+            for (i in 0 until SIZE) {
+                real[i] = pcm[start + i] / 32768f * hann[i]
+                imaginary[i] = 0f
+            }
+            transform(real, imaginary, cosine, sine)
+            return FloatArray(BINS) { sqrt(real[it] * real[it] + imaginary[it] * imaginary[it]) }
+        }
+
+        val recent = Array(STILL * 2 + 1) { magnitudes(it - STILL) }
+        val window = FloatArray(STILL * 2 + 1)
+        val still = FloatArray(BINS)
+        val clean = FloatArray(BINS)
+        val around = FloatArray(FLOOR * 2 + 1)
+
+        val wanted = FloatArray(NOTE_COUNT)
+        return Array(frames) { t ->
+            if (t > 0) recent[(t - 1) % recent.size] = magnitudes(t + STILL)
+            // The middle value over about a second: a held note stays, a wavering voice or a hit does not.
+            for (bin in 0 until BINS) {
+                // Nine values only: sorted by insertion.
+                for (k in window.indices) {
+                    val value = recent[k][bin]
+                    var i = k - 1
+                    while (i >= 0 && window[i] > value) {
+                        window[i + 1] = window[i]
+                        i--
+                    }
+                    window[i + 1] = value
+                }
+                still[bin] = window[STILL]
+            }
+            // Take away the broad noise around each bin, then even out loud and soft notes. The bins around
+            // are kept sorted while sliding along, one leaving and one coming in.
+            fun mirrored(j: Int) = still[if (j < 0) -j - 1 else if (j >= BINS) 2 * BINS - 1 - j else j]
+            for (k in around.indices) around[k] = mirrored(k - FLOOR)
+            around.sort()
+            for (bin in 0 until BINS) {
+                if (bin > 0) {
+                    val leaving = mirrored(bin - FLOOR - 1)
+                    val coming = mirrored(bin + FLOOR)
+                    var i = around.binarySearch(leaving)
+                    while (i + 1 < around.size && around[i + 1] < coming) {
+                        around[i] = around[i + 1]
+                        i++
+                    }
+                    while (i > 0 && around[i - 1] > coming) {
+                        around[i] = around[i - 1]
+                        i--
+                    }
+                    around[i] = coming
+                }
+                val over = still[bin] - around[FLOOR]
+                clean[bin] = if (over > 0f) over.pow(0.4f) else 0f
+            }
+            val notes = FloatArray(NOTE_COUNT)
+            for (n in 0 until NOTE_COUNT) {
+                var sum = 0f
+                for (j in used[n]) sum += clean[j] * templates[n][j]
+                wanted[n] = sum
+                notes[n] = sum
+            }
+            val next = FloatArray(NOTE_COUNT)
+            repeat(PASSES) {
+                for (a in 0 until NOTE_COUNT) {
+                    var explained = 1e-9f
+                    for (b in 0 until NOTE_COUNT) explained += overlap[a][b] * notes[b]
+                    next[a] = notes[a] * wanted[a] / explained
+                }
+                next.copyInto(notes)
+            }
+            notes
+        }
     }
 
     /**

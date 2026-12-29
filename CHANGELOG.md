@@ -1,6 +1,9 @@
 # Changelog RuleTune
 
 ## Terbaru
+- Pembacaan chord lebih tahan terhadap vokal, bass, dan drum. Lagu dibaca ulang saat dibuka.
+- Tanda peringatan di atas chord: hasil deteksi otomatis bisa salah.
+- Pendeteksi gitar dibuat jauh lebih sensitif.
 - Nama aplikasi menjadi RuleTune. Versi yang tampil di Pengaturan sama dengan versi APK, pembuat: rippp15k.
 - Alamat repo dan pembaruan pindah ke rippp15k/RuleTune.
 - Tembolok pemutar dibatasi 200 MB (yang paling lama tidak dipakai dihapus). Unduhan tidak tersentuh.

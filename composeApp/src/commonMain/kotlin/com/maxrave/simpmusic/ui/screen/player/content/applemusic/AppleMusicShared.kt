@@ -93,6 +93,7 @@ import com.maxrave.simpmusic.ui.component.rememberHeartBurstState
 import com.maxrave.simpmusic.ui.component.rememberHolderPainter
 import com.maxrave.simpmusic.ui.icon.ArrowBackIosNew
 import com.maxrave.simpmusic.ui.icon.CommentOutline
+import com.maxrave.simpmusic.ui.icon.Error
 import com.maxrave.simpmusic.ui.icon.FastForward
 import com.maxrave.simpmusic.ui.icon.FastRewind
 import com.maxrave.simpmusic.ui.icon.Groups
@@ -1171,6 +1172,24 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // The chords are a machine's reading of the recording, and the player should know before trusting them.
+        Row(
+            modifier =
+                Modifier
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(50))
+                    .background(Color(0xFFFFB340).copy(alpha = 0.16f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(SimpIcons.Error, contentDescription = null, tint = Color(0xFFFFB340), modifier = Modifier.size(14.dp))
+            androidx.compose.material3.Text(
+                text = if (id) "Akurasi sekitar 70% · chord bisa salah" else "About 70% accurate · chords can be wrong",
+                color = Color(0xFFFFB340),
+                fontSize = 11.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            )
+        }
         if (sheet == null) {
             androidx.compose.material3.Text(
                 text =
