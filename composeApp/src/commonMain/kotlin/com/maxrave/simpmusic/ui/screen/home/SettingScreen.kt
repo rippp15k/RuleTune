@@ -175,6 +175,7 @@ import com.maxrave.simpmusic.ui.theme.parseThemeColorHex
 import com.maxrave.simpmusic.ui.theme.typo
 import com.maxrave.simpmusic.utils.VersionManager
 import com.maxrave.simpmusic.viewModel.ImportViewModel
+import com.maxrave.simpmusic.ui.component.HoldToConfirm
 import com.maxrave.simpmusic.viewModel.SettingAlertState
 import com.maxrave.simpmusic.viewModel.SettingBasicAlertState
 import com.maxrave.simpmusic.viewModel.SettingsViewModel
@@ -2074,6 +2075,7 @@ fun SettingScreen(
                         onClick = {
                             viewModel.setBasicAlertData(
                                 SettingBasicAlertState(
+                                    hold = true,
                                     title = runBlocking { getString(Res.string.clear_listening_history) },
                                     message =
                                         runBlocking {
@@ -2353,6 +2355,7 @@ fun SettingScreen(
                             onClick = {
                                 viewModel.setBasicAlertData(
                                     SettingBasicAlertState(
+                                        hold = true,
                                         title = runBlocking { getString(Res.string.clear_player_cache) },
                                         message = null,
                                         confirm =
@@ -2370,6 +2373,7 @@ fun SettingScreen(
                             onClick = {
                                 viewModel.setBasicAlertData(
                                     SettingBasicAlertState(
+                                        hold = true,
                                         title = runBlocking { getString(Res.string.clear_downloaded_cache) },
                                         message = null,
                                         confirm =
@@ -2387,6 +2391,7 @@ fun SettingScreen(
                             onClick = {
                                 viewModel.setBasicAlertData(
                                     SettingBasicAlertState(
+                                        hold = true,
                                         title = runBlocking { getString(Res.string.clear_thumbnail_cache) },
                                         message = null,
                                         confirm =
@@ -2404,6 +2409,7 @@ fun SettingScreen(
                             onClick = {
                                 viewModel.setBasicAlertData(
                                     SettingBasicAlertState(
+                                        hold = true,
                                         title = runBlocking { getString(Res.string.clear_canvas_cache) },
                                         message = null,
                                         confirm =
@@ -2885,13 +2891,16 @@ fun SettingScreen(
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        alertBasicState.confirm.second.invoke()
-                        viewModel.setBasicAlertData(null)
-                    },
-                ) {
-                    Text(text = alertBasicState.confirm.first)
+                val confirm = {
+                    alertBasicState.confirm.second.invoke()
+                    viewModel.setBasicAlertData(null)
+                }
+                if (alertBasicState.hold) {
+                    HoldToConfirm(label = alertBasicState.confirm.first, onConfirm = confirm)
+                } else {
+                    TextButton(onClick = confirm) {
+                        Text(text = alertBasicState.confirm.first)
+                    }
                 }
             },
             dismissButton = {
@@ -3150,6 +3159,7 @@ fun SettingScreen(
                                 viewModel.setBasicAlertData(
                                     SettingBasicAlertState(
                                         title = runBlocking { getString(Res.string.warning) },
+                                        hold = true,
                                         message = runBlocking { getString(Res.string.log_out_warning) },
                                         confirm =
                                             runBlocking { getString(Res.string.log_out) } to {

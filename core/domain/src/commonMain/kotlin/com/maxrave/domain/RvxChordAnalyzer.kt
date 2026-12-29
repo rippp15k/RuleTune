@@ -19,7 +19,7 @@ import kotlin.math.sqrt
  * Seeing the whole song is what makes it steadier than listening live: the tuning and the key are measured
  * first, and each beat is then named with what comes before and after it in mind.
  *
- * A voice, bass or drums on top of the chords are pushed down first: only what holds still is kept (not a
+ * The bass is not read at all. A voice, bass or drums on top of the chords are pushed down first: only what holds still is kept (not a
  * sliding, wavering voice or a drum hit), the broad noise is taken away, and each moment is explained as a
  * sum of notes with their overtones, so an overtone is not counted as a note of its own.
  */
@@ -38,6 +38,8 @@ object RvxChordAnalyzer {
     private const val STILL = 4
     private const val FLOOR = 24
     private const val OVERTONE = 0.5f
+    // A2: below this is mostly the bass player.
+    private const val FIRST_GUITAR_NOTE = 45
     private const val PASSES = 15
     private const val STRUCK_RISE = 0.07f
     private val NOTES = arrayOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
@@ -72,9 +74,8 @@ object RvxChordAnalyzer {
         val beats = beats(onsets(pcm, rate))
         if (beats.isEmpty()) return emptyList()
 
-        // What sounds during each beat: the chord notes, and the bass on its own.
+        // What sounds during each beat in the guitar's range; the bass below it is left out.
         val chroma = Array(beats.size) { FloatArray(12) }
-        val bass = Array(beats.size) { FloatArray(12) }
         val loudness = FloatArray(beats.size)
         val whole = FloatArray(12)
         for (i in beats.indices) {
@@ -86,16 +87,15 @@ object RvxChordAnalyzer {
             for (t in first..last) {
                 loudness[i] += peaks[t].loudness / (last - first + 1)
                 for (n in 0 until NOTE_COUNT) {
+                    // Lower notes are still fitted above, so their overtones are not mistaken for guitar.
                     val note = LOW_NOTE + n
-                    val value = salience[t][n] / (last - first + 1)
-                    if (note in 40..88) chroma[i][note % 12] += value
-                    if (note <= 52) bass[i][note % 12] += value
+                    if (note in FIRST_GUITAR_NOTE..88) chroma[i][note % 12] += salience[t][n] / (last - first + 1)
                 }
             }
-            for (note in 0 until 12) whole[note] += chroma[i][note] + bass[i][note]
+            for (note in 0 until 12) whole[note] += chroma[i][note]
         }
         val inKey = chordsOfKey(whole)
-        val scores = Array(beats.size) { score(chroma[it], bass[it], loudness[it], inKey) }
+        val scores = Array(beats.size) { score(chroma[it], loudness[it], inKey) }
 
         // Bars are counted in four, starting where the chord changes most often: that is beat one.
         fun barStart(path: IntArray): Int {
@@ -389,7 +389,6 @@ object RvxChordAnalyzer {
 
     private fun score(
         chroma: FloatArray,
-        bass: FloatArray,
         loudness: Float,
         inKey: Set<Int>,
     ): FloatArray {
@@ -403,15 +402,11 @@ object RvxChordAnalyzer {
         var norm = 0f
         for (value in chroma) norm += (value - mean) * (value - mean)
         if (norm <= 0f) return scores
-        var lowest = 0f
-        for (value in bass) if (value > lowest) lowest = value
         for (chord in 0 until SILENCE) {
             val root = chord / 2
             val third = if (chord % 2 == 1) 3 else 4
             val dot = (chroma[root] - mean) + 0.85f * (chroma[(root + third) % 12] - mean) + 0.85f * (chroma[(root + 7) % 12] - mean)
             var value = dot / (sqrt(norm) * 1.37f)
-            // The bass usually plays the root, which tells C from Am and Em.
-            if (lowest > 0f) value += 0.18f * bass[root] / lowest
             if (chord in inKey) value += 0.07f
             scores[chord] = value
         }

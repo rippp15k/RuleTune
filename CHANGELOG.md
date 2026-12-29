@@ -1,6 +1,9 @@
 # Changelog RuleTune
 
 ## Terbaru
+- Bass tidak lagi ikut dibaca sebagai chord.
+- Geser lagu di antrean ke kiri untuk menghapusnya.
+- Hapus playlist, hapus lirik, bersihkan tembolok, hapus riwayat, dan keluar akun kini harus ditahan.
 - Pengaturan gitar pindah ke panel tersendiri lewat tombol Atur.
 - Chord dari semua instrumen ditampilkan secara bawaan.
 - Pembacaan chord lebih tahan terhadap vokal, bass, dan drum. Lagu dibaca ulang saat dibuka.

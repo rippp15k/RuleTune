@@ -1291,6 +1291,15 @@ fun QueueBottomSheet(
                                         index = index,
                                         modifier = Modifier,
                                     ) { _ ->
+                                        // The playing track cannot be swiped away.
+                                        SwipeToRemove(
+                                            enabled = track.videoId != songEntity?.videoId,
+                                            onRemove = {
+                                                if (queue.getOrNull(index)?.videoId == track.videoId) {
+                                                    coroutineScope.launch { musicServiceHandler.removeMediaItem(index) }
+                                                }
+                                            },
+                                        ) {
                                         SongFullWidthItems(
                                             track = track,
                                             isPlaying = track.videoId == songEntity?.videoId,
@@ -1311,6 +1320,7 @@ fun QueueBottomSheet(
                                                 )
                                             },
                                         )
+                                        }
                                     }
                                 }
                             }
@@ -1557,12 +1567,10 @@ fun NowPlayingBottomSheet(
                 containerColor = rememberSurfaceDarkColors().container,
                 onDismissRequest = { pendingDeleteLyrics = null },
                 confirmButton = {
-                    TextButton(onClick = {
+                    HoldToConfirm(label = stringResource(Res.string.delete)) {
                         pendingDeleteLyrics = null
                         delete()
                         hideModalBottomSheet()
-                    }) {
-                        Text(text = stringResource(Res.string.delete), style = typo().labelSmall)
                     }
                 },
                 dismissButton = {
@@ -3444,7 +3452,11 @@ fun LocalPlaylistBottomSheet(
                     ) {
                         onAddToQueue()
                     }
-                    ActionButton(icon = SimpIcons.Delete, text = Res.string.delete_playlist) {
+                    HoldToConfirm(
+                        label = stringResource(Res.string.delete_playlist),
+                        icon = SimpIcons.Delete,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
                         onDelete()
                         hideModalBottomSheet()
                     }

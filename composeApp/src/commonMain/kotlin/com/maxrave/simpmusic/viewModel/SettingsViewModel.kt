@@ -2448,6 +2448,8 @@ data class SettingBasicAlertState(
     val message: String? = null,
     val confirm: Pair<String, () -> Unit>,
     val dismiss: String,
+    /** What is confirmed cannot be undone, so the button has to be held. */
+    val hold: Boolean = false,
 )
 
 expect suspend fun calculateDataFraction(cacheRepository: CacheRepository): SettingsStorageSectionFraction?
