@@ -1,6 +1,8 @@
 # Changelog RuleTune
 
 ## Terbaru
+- Pengaturan gitar pindah ke panel tersendiri lewat tombol Atur.
+- Chord dari semua instrumen ditampilkan secara bawaan.
 - Pembacaan chord lebih tahan terhadap vokal, bass, dan drum. Lagu dibaca ulang saat dibuka.
 - Tanda peringatan di atas chord: hasil deteksi otomatis bisa salah.
 - Pendeteksi gitar dibuat jauh lebih sensitif.

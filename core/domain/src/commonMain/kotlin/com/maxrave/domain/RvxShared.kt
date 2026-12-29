@@ -18,8 +18,8 @@ object RvxChords {
     /** The chord of the beat at [ms]; [down] marks the first beat of a bar; an empty name is silence. */
     data class Heard(val ms: Long, val name: String, val down: Boolean = false, val struck: Boolean = true, val guitar: Boolean = true)
 
-    /** Strum only where a guitar is heard. Off: wherever a note is struck. */
-    val guitarOnly = MutableStateFlow(true)
+    /** Strum only where a guitar is heard. Off, the default: wherever a note is struck. */
+    val guitarOnly = MutableStateFlow(false)
 
     /** One beat as written under a line: it fills from [from] until [to]. */
     data class Span(val from: Long, val to: Long, val name: String, val down: Boolean = false, val struck: Boolean = true)

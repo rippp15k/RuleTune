@@ -520,9 +520,9 @@ internal class CrossfadeExoPlayerAdapter(
     private val chordChoices =
         coroutineScope.launch(Dispatchers.IO) {
             val store = context.getSharedPreferences("rvx_chords", Context.MODE_PRIVATE)
-            com.maxrave.domain.RvxChords.guitarOnly.value = store.getBoolean("guitarOnly", true)
+            com.maxrave.domain.RvxChords.guitarOnly.value = store.getBoolean("guitarHeardOnly", false)
             launch {
-                com.maxrave.domain.RvxChords.guitarOnly.collect { store.edit().putBoolean("guitarOnly", it).apply() }
+                com.maxrave.domain.RvxChords.guitarOnly.collect { store.edit().putBoolean("guitarHeardOnly", it).apply() }
             }
             listOf("shift" to com.maxrave.domain.RvxChords.shifts, "delay" to com.maxrave.domain.RvxChords.delays)
                 .forEach { (key, flow) ->

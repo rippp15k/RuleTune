@@ -857,7 +857,7 @@ internal fun AppleMusicActionRow(
     // The lyrics page shows the chords under the sung line instead.
     if (chordsOn && chordSong != null) {
         // The lyrics page writes the chords under its lines, so it only needs to be told about the capo.
-        if (viewState == AppleMusicView.LYRICS) RvxCapoOnly(chordSong) else RvxChordStrip(chordSong, chordPositionMs)
+        if (viewState == AppleMusicView.LYRICS) RvxLyricsGuitarControls(chordSong, chordPositionMs) else RvxChordStrip(chordSong, chordPositionMs)
     }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         // At full width the row is 274dp, more than the landscape side panel holds on a narrow
@@ -1137,14 +1137,6 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
     }
     val controls by koinInject<com.maxrave.domain.mediaservice.handler.MediaPlayerHandler>().controlState.collectAsStateWithLifecycle()
     val playhead = rememberSweepPlayhead(positionMs, running = controls.isPlaying)
-    var settingsShown by androidx.compose.runtime.saveable.rememberSaveable {
-        androidx.compose.runtime.mutableStateOf(false)
-    }
-    var loopFrom by androidx.compose.runtime.remember(videoId) {
-        androidx.compose.runtime.mutableStateOf<Long?>(null)
-    }
-    val speed by com.maxrave.domain.RvxChords.speed.collectAsStateWithLifecycle()
-    val loop by com.maxrave.domain.RvxChords.loop.collectAsStateWithLifecycle()
     val guitarOnly by com.maxrave.domain.RvxChords.guitarOnly.collectAsStateWithLifecycle()
     val id = rvxIndonesian()
     val read = sheets[videoId]
@@ -1159,13 +1151,6 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
         }
     val current by androidx.compose.runtime.remember(sheet) {
         androidx.compose.runtime.derivedStateOf { sheet?.indexOfLast { it.ms <= playhead.value + 80 } ?: -1 }
-    }
-    fun setShift(value: Int) {
-        com.maxrave.domain.RvxChords.shifts.value = com.maxrave.domain.RvxChords.shifts.value + (videoId to value.coerceIn(-7, 6))
-    }
-
-    fun setDelay(value: Int) {
-        com.maxrave.domain.RvxChords.delays.value = com.maxrave.domain.RvxChords.delays.value + (videoId to value.coerceIn(-3_000, 3_000))
     }
     Column(
         modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
@@ -1286,69 +1271,12 @@ private fun RvxChordStrip(videoId: String, positionMs: Long) {
                     )
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RvxChordChip(rvxCapoLabel(shift, id)) { toggleOwnKey(videoId, shift) }
-                RvxChordChip(if (settingsShown) (if (id) "Tutup" else "Close") else (if (id) "Atur" else "Options")) { settingsShown = !settingsShown }
-            }
-            if (settingsShown) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RvxChordChip(if (id) "Nada −" else "Key −") { setShift(shift - 1) }
-                    RvxChordChip(if (id) "Nada +" else "Key +") { setShift(shift + 1) }
-                    RvxChordChip(if (id) "Majukan" else "Earlier") { setDelay(delayMs - 100) }
-                    RvxChordChip(if (id) "Mundurkan" else "Later") { setDelay(delayMs + 100) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RvxChordChip(
-                        when (speed) {
-                            1f -> if (id) "Kecepatan normal" else "Normal speed"
-                            0.75f -> if (id) "Kecepatan 0,75×" else "Speed 0.75×"
-                            else -> if (id) "Kecepatan 0,5×" else "Speed 0.5×"
-                        },
-                    ) {
-                        com.maxrave.domain.RvxChords.speed.value =
-                            when (speed) {
-                                1f -> 0.75f
-                                0.75f -> 0.5f
-                                else -> 1f
-                            }
-                    }
-                    // First tap marks this bar as the start, the second this bar as the end, the third stops.
-                    val repeating = loop?.videoId == videoId
-                    RvxChordChip(
-                        when {
-                            repeating -> if (id) "Hentikan pengulangan" else "Stop repeating"
-                            loopFrom != null -> if (id) "Sampai sini" else "To here"
-                            else -> if (id) "Ulang dari sini" else "Repeat from here"
-                        },
-                    ) {
-                        val barStart = bar.firstOrNull()?.ms
-                        val barEnd = after.firstOrNull()?.ms ?: bar.lastOrNull()?.ms?.plus(600)
-                        val from = loopFrom
-                        when {
-                            repeating -> com.maxrave.domain.RvxChords.loop.value = null
-                            from == null -> loopFrom = barStart
-                            barEnd != null && barEnd > from -> {
-                                com.maxrave.domain.RvxChords.loop.value = com.maxrave.domain.RvxChords.Loop(videoId, from, barEnd)
-                                loopFrom = null
-                            }
-                            else -> loopFrom = barStart
-                        }
-                    }
-                }
-                // The guitar detector can miss a quiet guitar; then every struck beat can be shown instead.
-                RvxChordChip(
-                    if (guitarOnly) {
-                        if (id) "Petikan: gitar saja" else "Strums: guitar only"
-                    } else {
-                        if (id) "Petikan: semua instrumen" else "Strums: any instrument"
-                    },
-                ) { com.maxrave.domain.RvxChords.guitarOnly.value = !guitarOnly }
-            }
+            RvxGuitarControls(videoId, positionMs, diagramShown) { diagramShown = it }
         }
     }
 }
 
-private fun rvxCapoLabel(
+internal fun rvxCapoLabel(
     shift: Int,
     indonesian: Boolean,
 ): String =
@@ -1359,51 +1287,9 @@ private fun rvxCapoLabel(
     }
 
 @Composable
-private fun rvxIndonesian(): Boolean =
+internal fun rvxIndonesian(): Boolean =
     androidx.compose.ui.text.intl.Locale.current.language
         .let { it == "id" || it == "in" }
-
-/** Tapping the capo label goes to the song's own key, and tapping again back to the easy one. */
-private fun toggleOwnKey(
-    videoId: String,
-    shift: Int,
-) {
-    val chosen = com.maxrave.domain.RvxChords.shifts.value
-    com.maxrave.domain.RvxChords.shifts.value = if (shift != 0) chosen + (videoId to 0) else chosen - videoId
-}
-
-@Composable
-private fun RvxCapoOnly(videoId: String) {
-    val sheets by com.maxrave.domain.RvxChords.sheets.collectAsStateWithLifecycle()
-    val shifts by com.maxrave.domain.RvxChords.shifts.collectAsStateWithLifecycle()
-    val sheet = sheets[videoId] ?: return
-    val shift =
-        androidx.compose.runtime.remember(sheet, shifts[videoId]) {
-            com.maxrave.domain.RvxChords.shiftFor(videoId, sheet, shifts)
-        }
-    Box(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), contentAlignment = Alignment.Center) {
-        RvxChordChip(rvxCapoLabel(shift, rvxIndonesian())) { toggleOwnKey(videoId, shift) }
-    }
-}
-
-@Composable
-private fun RvxChordChip(
-    label: String,
-    onClick: () -> Unit,
-) {
-    androidx.compose.material3.Text(
-        text = label,
-        color = Color.White,
-        fontSize = 13.sp,
-        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-        modifier =
-            Modifier
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.14f))
-                .clickable(onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-    )
-}
 
 /** Four frets seen from the front, low string on the left: dots for fingers, o for open, x for muted. */
 @Composable
