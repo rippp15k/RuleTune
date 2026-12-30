@@ -1,5 +1,7 @@
 package com.maxrave.simpmusic.ui.component
 
+import com.maxrave.simpmusic.ui.icon.ArrowForwardIos
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -45,7 +47,9 @@ fun RvxLibraryRows(navController: NavController) {
             Entry(if (indonesian) "Artis diikuti" else "Followed artists", SimpIcons.Star, Color(0xFF1E3A8A), Color(0xFF3B82F6), LibraryDynamicPlaylistType.Followed),
         )
     Column {
-        rows.forEach { entry ->
+        rows.forEachIndexed { index, entry ->
+            // A hairline from where the text starts, as between the rows of an iOS list.
+            if (index > 0) HorizontalDivider(Modifier.padding(start = 90.dp), 0.5.dp, MaterialTheme.colorScheme.outlineVariant)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
@@ -61,7 +65,7 @@ fun RvxLibraryRows(navController: NavController) {
                     modifier =
                         Modifier
                             .size(60.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(Brush.linearGradient(listOf(entry.from, entry.to))),
                 ) {
                     Icon(entry.symbol, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
@@ -71,7 +75,13 @@ fun RvxLibraryRows(navController: NavController) {
                     color = MaterialTheme.colorScheme.onBackground,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = 14.dp),
+                    modifier = Modifier.weight(1f).padding(start = 14.dp),
+                )
+                Icon(
+                    SimpIcons.ArrowForwardIos,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }

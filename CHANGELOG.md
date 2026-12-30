@@ -1,6 +1,11 @@
 # Changelog RuleTune
 
 ## Terbaru
+- Tampilan baru: hitam pekat, kartu charcoal, sudut dan jarak seragam, Beranda dan daftar Pustaka dirapikan.
+- Api streak kini bergerak seperti api.
+- Pengaturan baru paling atas: Jangan matikan lagu.
+- Antrean tanpa akhir kini mati dari bawaan, jadi playlist hanya memutar isinya.
+- Chord kini dibaca model AI terlatih (BTC, lewat ChordMini). Lagu dibaca ulang sekali, lalu disimpan di HP.
 - Chord lebih cepat berganti, tidak mudah tertahan di satu chord.
 - Antrean: geser untuk menghapus dengan tombol Batal, kartu terangkat saat diurutkan, dan daftar membal di ujung.
 - Animasi kecil pada tombol, panel gitar, dan perbandingan lirik asli dengan lirik yang diubah.

@@ -862,6 +862,32 @@ fun SettingScreen(
                     val batterySaver by com.maxrave.simpmusic.RvxPower.saver.collectAsStateWithLifecycle()
                     val powerStore = koinInject<com.maxrave.domain.manager.DataStoreManager>()
                     val powerScope = rememberCoroutineScope()
+                    val keep = com.maxrave.domain.RvxKeepPlaying
+                    val keepOn by keep.enabled.collectAsStateWithLifecycle()
+                    val keepOtherSound by keep.otherSound.collectAsStateWithLifecycle()
+                    val keepClosed by keep.appClosed.collectAsStateWithLifecycle()
+                    SettingGroup(title = "Pemutaran") {
+                        SettingItem(
+                            title = "Jangan matikan lagu",
+                            subtitle = "Lagu tetap jalan pada keadaan yang dipilih di bawah",
+                            smallSubtitle = true,
+                            switch = keepOn to { on: Boolean -> keep.enabled.value = on },
+                        )
+                        if (keepOn) {
+                            SettingItem(
+                                title = "Ada suara dari aplikasi lain",
+                                subtitle = "Status, video, pesan suara, atau game. Telepon tetap menjeda lagu",
+                                smallSubtitle = true,
+                                switch = keepOtherSound to { on: Boolean -> keep.otherSound.value = on },
+                            )
+                            SettingItem(
+                                title = "Aplikasi ditutup",
+                                subtitle = "Disapu dari daftar aplikasi terbaru. Di MIUI, atur penghemat baterai ke Tanpa batasan",
+                                smallSubtitle = true,
+                                switch = keepClosed to { on: Boolean -> keep.appClosed.value = on },
+                            )
+                        }
+                    }
                     SettingGroup(title = "Baterai") {
                         SettingItem(
                             title = "Mode hemat baterai",

@@ -164,6 +164,22 @@ object RvxChords {
 }
 
 /**
+ * "Never stop the music": the main switch and what it covers. Kept on this phone.
+ */
+object RvxKeepPlaying {
+    val enabled = MutableStateFlow(false)
+
+    /** Sound from other apps (a status video, a voice note, a game) neither pauses nor lowers the song. */
+    val otherSound = MutableStateFlow(true)
+
+    /** Closing the app leaves the song playing. */
+    val appClosed = MutableStateFlow(true)
+
+    val ignoresOtherSound: Boolean get() = enabled.value && otherSound.value
+    val outlivesApp: Boolean get() = enabled.value && appClosed.value
+}
+
+/**
  * Lyric lines rewritten by hand, for this phone only: the stored and shared lyrics are never changed.
  * For a song, the line's [key] and the text shown instead.
  */

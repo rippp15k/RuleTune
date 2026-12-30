@@ -262,6 +262,8 @@ internal class CrossfadeExoPlayerAdapter(
 
     private val audioFocusListener =
         AudioManager.OnAudioFocusChangeListener { focusChange ->
+            // A change already on its way when the focus was given up for "never stop the music".
+            if (com.maxrave.domain.RvxKeepPlaying.ignoresOtherSound) return@OnAudioFocusChangeListener
             when (focusChange) {
                 AudioManager.AUDIOFOCUS_GAIN -> {
                     hasAudioFocus = true
@@ -320,6 +322,8 @@ internal class CrossfadeExoPlayerAdapter(
      */
     private fun requestAudioFocusInternal(): Boolean {
         val am = audioManager ?: return true
+        // Without focus, no other app can pause or lower the song, and starting it pauses none of theirs.
+        if (com.maxrave.domain.RvxKeepPlaying.ignoresOtherSound) return true
         if (hasAudioFocus) return true
         val granted = am.requestAudioFocus(audioFocusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         hasAudioFocus = granted
@@ -351,6 +355,49 @@ internal class CrossfadeExoPlayerAdapter(
         }
 
     private var focusRetryJob: Job? = null
+
+    /**
+     * Keeps [com.maxrave.domain.RvxKeepPlaying] across restarts and acts on it. While other apps' sound
+     * is ignored no focus is held, so a phone call is not announced either: the phone is asked once a
+     * second instead, and the song waits out the call.
+     */
+    private fun watchKeepPlaying() {
+        val keep = com.maxrave.domain.RvxKeepPlaying
+        val store = context.getSharedPreferences("rvx_keep", Context.MODE_PRIVATE)
+        keep.enabled.value = store.getBoolean("enabled", false)
+        keep.otherSound.value = store.getBoolean("otherSound", true)
+        keep.appClosed.value = store.getBoolean("appClosed", true)
+        coroutineScope.launch(Dispatchers.Main) {
+            launch {
+                keep.appClosed.collect { store.edit().putBoolean("appClosed", it).apply() }
+            }
+            keep.enabled
+                .combine(keep.otherSound) { on, other ->
+                    store.edit().putBoolean("enabled", on).putBoolean("otherSound", other).apply()
+                    on && other
+                }.distinctUntilChanged()
+                .collectLatest { ignore ->
+                    if (!ignore) {
+                        if (internalState == InternalState.PLAYING) requestAudioFocusInternal()
+                        return@collectLatest
+                    }
+                    abandonAudioFocusInternal()
+                    currentPlayer?.volume = internalVolume
+                    var pausedForCall = false
+                    while (true) {
+                        delay(1000)
+                        val call = isInCall()
+                        if (call && internalState == InternalState.PLAYING) {
+                            pausedForCall = true
+                            pause()
+                        } else if (!call && pausedForCall) {
+                            pausedForCall = false
+                            play()
+                        }
+                    }
+                }
+        }
+    }
 
     /**
      * A start that went ahead without focus (refused outside a call: on Android 15 the app is not yet
@@ -664,6 +711,7 @@ internal class CrossfadeExoPlayerAdapter(
     val forwardingPlayer: DelegatingForwardingPlayer = DelegatingForwardingPlayer(initialPlayerWithFilter.player)
 
     init {
+        watchKeepPlaying()
         currentPlayer = initialPlayerWithFilter.player
         currentPlayerFilter = initialPlayerWithFilter.filter
 

@@ -1,5 +1,13 @@
 package com.maxrave.simpmusic.ui.component
 
+import com.maxrave.simpmusic.ui.screen.library.LibraryDynamicPlaylistType
+import com.maxrave.simpmusic.ui.navigation.destination.library.LibraryDynamicPlaylistDestination
+import com.maxrave.simpmusic.ui.icon.MoreVert
+import com.maxrave.domain.data.entities.SongEntity
+import androidx.navigation.NavController
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.border
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
@@ -46,11 +54,14 @@ import org.koin.compose.koinInject
 
 /** Below the shortcuts on Home: the listening streak and the songs played most. */
 @Composable
-fun RvxHomeExtras(onPlay: (String) -> Unit) {
+fun RvxHomeExtras(
+    navController: NavController,
+    onPlay: (String) -> Unit,
+) {
     val indonesian = Locale.current.language.let { it == "id" || it == "in" }
     Column(verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(top = 20.dp)) {
         RvxStreakCard(indonesian)
-        RvxMostPlayed(indonesian, onPlay)
+        RvxMostPlayed(indonesian, navController, onPlay)
     }
 }
 
@@ -75,19 +86,20 @@ private fun RvxStreakCard(indonesian: Boolean) {
             Modifier
                 .rvxAppear(1)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(24.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(16.dp),
+                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp))
+                .padding(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RvxFlame(litToday, Modifier.size(48.dp), streak)
+            RvxFlame(litToday, Modifier.size(58.dp), streak)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(greeting, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                 Text(
                     if (indonesian) "$shownStreak hari beruntun" else "$shownStreak day streak",
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 20.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
@@ -123,12 +135,12 @@ private fun RvxStreakCard(indonesian: Boolean) {
             ((today - 6)..today).forEach { day ->
                 val lit = RvxStreak.listened(days, day)
                 val fill by animateColorAsState(
-                    if (lit) Color(0xFFFF7A1A) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                    if (lit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
                     tween(500),
                     label = "dayFill",
                 )
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(28.dp).clip(CircleShape).background(fill)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(30.dp).clip(CircleShape).background(fill)) {
                         if (lit) Icon(SimpIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                     }
                     Text(
@@ -148,24 +160,35 @@ private fun RvxStreakCard(indonesian: Boolean) {
 @Composable
 private fun RvxMostPlayed(
     indonesian: Boolean,
+    navController: NavController,
     onPlay: (String) -> Unit,
 ) {
     val repository = koinInject<SongRepository>()
     val songs by remember { repository.getMostPlayedSongs() }.collectAsStateWithLifecycle(emptyList())
     if (songs.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            if (indonesian) "Sering kamu putar" else "On repeat",
-            color = MaterialTheme.colorScheme.onBackground,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    var menuSong by remember { mutableStateOf<SongEntity?>(null) }
+    menuSong?.let { song ->
+        NowPlayingBottomSheet(onDismiss = { menuSong = null }, song = song, navController = navController)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (indonesian) "Sering kamu putar" else "On repeat",
+                color = MaterialTheme.colorScheme.onBackground,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            SectionHeaderButton(if (indonesian) "Lihat semua" else "See all") {
+                navController.navigate(LibraryDynamicPlaylistDestination(type = LibraryDynamicPlaylistType.MostPlayed.toStringParams()))
+            }
+        }
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             itemsIndexed(songs.take(10), key = { _, song -> song.videoId }) { index, song ->
                 Column(
                     Modifier
                         .rvxAppear(index)
-                        .width(116.dp)
+                        .width(132.dp)
                         .rvxPress()
                         .clickable { onPlay(song.videoId) },
                 ) {
@@ -175,26 +198,41 @@ private fun RvxMostPlayed(
                         contentScale = ContentScale.Crop,
                         modifier =
                             Modifier
-                                .size(116.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .size(132.dp)
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        song.title,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        song.artistName?.joinToString(", ").orEmpty(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                song.title,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                song.artistName?.joinToString(", ").orEmpty(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            SimpIcons.MoreVert,
+                            contentDescription = if (indonesian) "Menu lagu" else "Song menu",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier =
+                                Modifier
+                                    .clip(CircleShape)
+                                    .clickable { menuSong = song }
+                                    .padding(4.dp)
+                                    .size(18.dp),
+                        )
+                    }
                 }
             }
         }

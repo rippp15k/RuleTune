@@ -1247,7 +1247,7 @@ internal class DataStoreManagerImpl(
 
     override val endlessQueue =
         settingsDataStore.data.map { preferences ->
-            preferences[ENDLESS_QUEUE] ?: TRUE
+            preferences[ENDLESS_QUEUE] ?: FALSE
         }
 
     override suspend fun setEndlessQueue(endlessQueue: Boolean) {

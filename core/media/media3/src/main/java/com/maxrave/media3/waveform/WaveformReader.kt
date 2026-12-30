@@ -13,6 +13,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.exoplayer.audio.AudioSink
 import com.maxrave.common.MERGING_DATA_TYPE
 import com.maxrave.domain.RvxChordAnalyzer
+import com.maxrave.domain.RvxChordModel
 import com.maxrave.domain.RvxChords
 import com.maxrave.domain.data.player.LiveStreamRegistry
 import com.maxrave.domain.mediaservice.automix.TrackStructure
@@ -22,6 +23,9 @@ import com.maxrave.domain.repository.StreamRepository
 import com.maxrave.logger.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.firstOrNull
@@ -98,9 +102,9 @@ internal class WaveformReader(
             if (mediaId.isBlank() || LiveStreamRegistry.isLive(mediaId)) return@withContext null
             val name = mediaId.replace(UNSAFE_FILE_CHARS, "_")
             // Kept with the app's files, not its cache: clearing the cache must not mean reading again.
-            val stored = File(File(context.filesDir, "rvxchords").apply { mkdirs() }, "$name.guitar6")
+            val stored = File(File(context.filesDir, "rvxchords").apply { mkdirs() }, "$name.guitar7")
             // Read by the older analysis, so no longer used.
-            for (old in listOf("guitar3", "guitar4", "guitar5")) File(stored.parentFile, "$name.$old").delete()
+            for (old in listOf("guitar3", "guitar4", "guitar5", "guitar6")) File(stored.parentFile, "$name.$old").delete()
             if (stored.isFile) {
                 // "time name"; after the time: * first beat of a bar, ~ not struck, ^ no guitar heard.
                 return@withContext stored.readLines().mapNotNull { line ->
@@ -118,14 +122,19 @@ internal class WaveformReader(
                     // The guitar model wants 16 kHz; the chords are read from half of that.
                     val wide = decode(audio, GuitarDetector.RATE)?.pcm ?: return@withLock null
                     val pcm = ShortArray(wide.size / 2) { ((wide[it * 2] + wide[it * 2 + 1]) / 2).toShort() }
-                    val beats = RvxChordAnalyzer.analyze(pcm, GuitarDetector.RATE / 2)
+                    // The chord model has its own rate, so the song is decoded once more for it.
+                    val heard = listenWithModel(audio)
+                    val beats = RvxChordAnalyzer.analyze(pcm, GuitarDetector.RATE / 2, heard)
                     val guitar = GuitarDetector.listen(context, wide, beats.map { it.ms })
                     val found = if (guitar == null) beats else beats.mapIndexed { i, beat -> beat.copy(guitar = guitar[i]) }
-                    stored.writeText(
-                        found.joinToString("\n") {
-                            "${it.ms}${if (it.down) "*" else ""}${if (it.struck) "" else "~"}${if (it.guitar) "" else "^"} ${it.name}"
-                        },
-                    )
+                    // Kept only when the model read it: a reading without it is tried again next time.
+                    if (heard != null) {
+                        stored.writeText(
+                            found.joinToString("\n") {
+                                "${it.ms}${if (it.down) "*" else ""}${if (it.struck) "" else "~"}${if (it.guitar) "" else "^"} ${it.name}"
+                            },
+                        )
+                    }
                     found
                 } catch (e: CancellationException) {
                     throw e
@@ -136,6 +145,33 @@ internal class WaveformReader(
                     audio.delete()
                 }
             }
+        }
+
+    /** What the chord model hears in every moment of [audio]; null when it cannot run on this phone. */
+    private suspend fun listenWithModel(audio: File): Array<FloatArray>? =
+        try {
+            decode(audio, RvxChordModel.RATE)?.pcm?.let { pcm ->
+                val model = RvxChordModel(context.assets.open(CHORD_MODEL).use { it.readBytes() })
+                val spectrum = RvxChordModel.spectrum(pcm)
+                val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+                val logits =
+                    coroutineScope {
+                        (spectrum.indices step model.window)
+                            .chunked(threads)
+                            .flatMap { group ->
+                                group.map { from -> async(Dispatchers.Default) { model.logits(spectrum, from) } }.awaitAll()
+                            }
+                    }
+                RvxChordModel.chords(logits.flatMap { it.asList() }.toTypedArray())
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.w(TAG, "The chord model failed: ${e.message}")
+            null
+        } catch (e: OutOfMemoryError) {
+            Logger.w(TAG, "Not enough memory for the chord model")
+            null
         }
 
     /** A `.mix` written by an older analysis is deleted so the track is measured again; an empty one stays. */
@@ -413,6 +449,7 @@ internal class WaveformReader(
 
     private companion object {
         const val TAG = "Waveform"
+        const val CHORD_MODEL = "rvx_chords.bin"
         const val TIMEOUT_US = 10_000L
 
         // A long mix or a podcast episode is not worth holding on disk to draw one line.

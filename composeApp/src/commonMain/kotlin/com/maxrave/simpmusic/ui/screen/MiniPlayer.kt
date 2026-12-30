@@ -1,5 +1,6 @@
 package com.maxrave.simpmusic.ui.screen
 
+import androidx.compose.foundation.border
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -287,10 +288,11 @@ fun MiniPlayer(
                 Color.Transparent
             } else {
                 // Same opaque surface as the bottom bar capsule, so the two floating surfaces read as one set.
-                MaterialTheme.colorScheme.surfaceContainer
+                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f)
             }
         // The flat (default) card: round artwork and controls sitting in filled circles. Glass keeps its own look.
         val isFlat = isLiquidGlassEnabled != DataStoreManager.TRUE
+        val rimColor = MaterialTheme.colorScheme.outlineVariant
         Card(
             shape = miniPlayerShape,
             colors =
@@ -311,6 +313,7 @@ fun MiniPlayer(
                         Modifier
                             .clip(miniPlayerShape)
                             .offset { IntOffset(0, offsetY.value.roundToInt()) }
+                            .then(if (isFlat) Modifier.border(0.5.dp, rimColor, miniPlayerShape) else Modifier)
                             .clickable(
                                 onClick = onClick,
                             ).pointerInput(Unit) {
@@ -528,14 +531,7 @@ fun MiniPlayer(
                     Spacer(modifier = Modifier.width(if (isFlat) 8.dp else 15.dp))
                     // background(shape), not clip: the heart's like-burst draws outside its bounds.
                     Box(
-                        modifier =
-                            if (isFlat) {
-                                Modifier
-                                    .size(controlSize)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
-                            } else {
-                                Modifier
-                            },
+                        modifier = if (isFlat) Modifier.size(controlSize) else Modifier,
                         contentAlignment = Alignment.Center,
                     ) {
                         HeartCheckBox(checked = liked, size = 30, tint = textColor) {

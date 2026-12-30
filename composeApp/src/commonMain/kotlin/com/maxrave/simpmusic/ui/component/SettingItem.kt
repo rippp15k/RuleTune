@@ -253,11 +253,11 @@ private fun settingGroupColor(): Color =
         MaterialTheme.colorScheme.surfaceContainer
     }
 
-/** The group card's fill, translucent over the page; the settings search field wears it too. */
+/** The group card's fill; the settings search field wears it too. */
 @Composable
-internal fun settingGroupBackground(): Color = settingGroupColor().copy(alpha = 0.5f)
+internal fun settingGroupBackground(): Color = settingGroupColor()
 
-internal val SettingGroupShape = RoundedCornerShape(20.dp)
+internal val SettingGroupShape = RoundedCornerShape(14.dp)
 private val SettingRowPaddingHorizontal = 16.dp
 private val SettingDividerThickness = 0.5.dp
 private val SettingGroupTopPadding = 24.dp

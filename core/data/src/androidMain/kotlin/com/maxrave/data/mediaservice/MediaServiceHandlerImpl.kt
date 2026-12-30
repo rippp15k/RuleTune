@@ -2724,7 +2724,8 @@ internal class MediaServiceHandlerImpl(
         }
 
     override fun shouldReleaseOnTaskRemoved() =
-        runBlocking {
+        !com.maxrave.domain.RvxKeepPlaying.outlivesApp &&
+            runBlocking {
             dataStoreManager.killServiceOnExit.first() == TRUE
         }
 

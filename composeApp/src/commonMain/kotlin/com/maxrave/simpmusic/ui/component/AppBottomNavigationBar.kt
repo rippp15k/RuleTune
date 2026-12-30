@@ -1,5 +1,6 @@
 package com.maxrave.simpmusic.ui.component
 
+import androidx.compose.foundation.border
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -173,7 +174,9 @@ internal fun FlatTabBar(
     modifier: Modifier = Modifier,
     collapsedContent: (@Composable () -> Unit)? = null,
 ) {
-    val capsuleColor = MaterialTheme.colorScheme.surfaceContainer
+    // Slightly see-through with a hairline rim, so the bar reads as floating over the page.
+    val capsuleColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f)
+    val rimColor = MaterialTheme.colorScheme.outlineVariant
     val indicatorColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val tabWidth = flatTabWidth(tabs.size, availableWidth)
     val fullWidth = tabWidth * tabs.size + CapsuleInset * 2
@@ -196,7 +199,8 @@ internal fun FlatTabBar(
                 .width(fullWidth)
                 // Also what cuts the full-width tabs down to the surface while the bar is folding.
                 .clip(RoundedCornerShape(FlatBarHeight / 2))
-                .background(capsuleColor),
+                .background(capsuleColor)
+                .border(0.5.dp, rimColor, RoundedCornerShape(FlatBarHeight / 2)),
         contentAlignment = Alignment.CenterStart,
     ) {
         Box(Modifier.matchParentSize().unfoldingTabs(fullWidth, clipShape = null)) {
@@ -297,9 +301,10 @@ internal fun FlatSearchButton(
                     if (selected) {
                         MaterialTheme.colorScheme.surfaceContainerHighest
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainer
+                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f)
                     },
-                ).clickable(onClick = onClick),
+                ).border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(

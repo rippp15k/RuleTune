@@ -30,6 +30,8 @@ object RvxChordAnalyzer {
     // A change of chord on a beat costs this much, and less on the first beat of a bar.
     private const val SWITCH_COST = 0.25f
     private const val BAR_SHARE = 0.3f
+    // The same, for the model's scores, which are logarithms of likelihoods.
+    private const val MODEL_SWITCH_COST = 2.0f
 
     // Notes looked for (MIDI numbers), the spectrum bins read, and how the salience is measured.
     private const val LOW_NOTE = 28
@@ -49,13 +51,63 @@ object RvxChordAnalyzer {
     /**
      * [pcm] is mono 16 bit at [rate]. One entry per beat; `down` marks the first beat of a bar; a silent
      * beat has an empty name.
+     *
+     * [heard], when given, is what [RvxChordModel.chords] made of the same song: it then names the chords and
+     * this file only finds the beats, the bars and the strikes.
      */
     fun analyze(
         pcm: ShortArray,
         rate: Int,
+        heard: Array<FloatArray>? = null,
     ): List<RvxChords.Heard> {
         if (pcm.size < SIZE * 2) return emptyList()
         val frames = (pcm.size - SIZE) / HOP + 1
+        val beats = beats(onsets(pcm, rate))
+        if (beats.isEmpty()) return emptyList()
+        val scores = if (heard != null) fromModel(heard, beats) else fromSound(pcm, rate, frames, beats)
+        val switch = if (heard != null) MODEL_SWITCH_COST else SWITCH_COST
+
+        // Bars are counted in four, starting where the chord changes most often: that is beat one.
+        fun barStart(path: IntArray): Int {
+            val changes = IntArray(4)
+            for (i in 1 until path.size) if (path[i] != path[i - 1]) changes[i % 4]++
+            var first = 0
+            for (p in 1 until 4) if (changes[p] > changes[first]) first = p
+            return first
+        }
+        // Once to find the bars, and again with a change on a bar line made easier.
+        val rough = barStart(viterbi(scores) { switch })
+        val path = viterbi(scores) { if (it % 4 == rough) switch * BAR_SHARE else switch }
+        val names = path.map { if (it == SILENCE) "" else NOTES[it / 2] + if (it % 2 == 1) "m" else "" }
+        val first = barStart(path)
+        val struck = struck(pcm, rate, beats)
+        return beats.indices.map { RvxChords.Heard(beats[it], names[it], it % 4 == first, struck[it] && names[it].isNotEmpty()) }
+    }
+
+    /** The chord scores of every beat from the trained model: the mean over the beat, as a logarithm. */
+    private fun fromModel(
+        heard: Array<FloatArray>,
+        beats: List<Long>,
+    ): Array<FloatArray> {
+        val step = RvxChordModel.HOP * 1000.0 / RvxChordModel.RATE
+        return Array(beats.size) { i ->
+            val from = beats[i]
+            val to = beats.getOrNull(i + 1) ?: (from + (if (i > 0) from - beats[i - 1] else 500L))
+            val first = kotlin.math.ceil(from / step).toInt().coerceIn(0, heard.size - 1)
+            val last = (to / step).toInt().coerceIn(first, heard.size - 1)
+            val mean = FloatArray(SILENCE + 1)
+            for (t in first..last) for (s in mean.indices) mean[s] += heard[t][s] / (last - first + 1)
+            FloatArray(SILENCE + 1) { ln(mean[it] + 0.001f) }
+        }
+    }
+
+    /** The chord scores of every beat from the notes that sound, used when the model cannot be. */
+    private fun fromSound(
+        pcm: ShortArray,
+        rate: Int,
+        frames: Int,
+        beats: List<Long>,
+    ): Array<FloatArray> {
         val peaks = spectra(pcm, rate, frames)
 
         // How far the recording sits from concert pitch, in semitones.
@@ -71,9 +123,6 @@ object RvxChordAnalyzer {
         val tuning = (atan2(y, x) / (2 * PI)).toFloat()
 
         val salience = salience(pcm, rate, frames, tuning)
-        val beats = beats(onsets(pcm, rate))
-        if (beats.isEmpty()) return emptyList()
-
         // What sounds during each beat in the guitar's range; the bass below it is left out.
         val chroma = Array(beats.size) { FloatArray(12) }
         val loudness = FloatArray(beats.size)
@@ -95,23 +144,7 @@ object RvxChordAnalyzer {
             for (note in 0 until 12) whole[note] += chroma[i][note]
         }
         val inKey = chordsOfKey(whole)
-        val scores = Array(beats.size) { score(chroma[it], loudness[it], inKey) }
-
-        // Bars are counted in four, starting where the chord changes most often: that is beat one.
-        fun barStart(path: IntArray): Int {
-            val changes = IntArray(4)
-            for (i in 1 until path.size) if (path[i] != path[i - 1]) changes[i % 4]++
-            var first = 0
-            for (p in 1 until 4) if (changes[p] > changes[first]) first = p
-            return first
-        }
-        // Once to find the bars, and again with a change on a bar line made easier.
-        val rough = barStart(viterbi(scores) { SWITCH_COST })
-        val path = viterbi(scores) { if (it % 4 == rough) SWITCH_COST * BAR_SHARE else SWITCH_COST }
-        val names = path.map { if (it == SILENCE) "" else NOTES[it / 2] + if (it % 2 == 1) "m" else "" }
-        val first = barStart(path)
-        val struck = struck(pcm, rate, beats)
-        return beats.indices.map { RvxChords.Heard(beats[it], names[it], it % 4 == first, struck[it] && names[it].isNotEmpty()) }
+        return Array(beats.size) { score(chroma[it], loudness[it], inKey) }
     }
 
     /** The likeliest run of chords: a change has to earn its place. */

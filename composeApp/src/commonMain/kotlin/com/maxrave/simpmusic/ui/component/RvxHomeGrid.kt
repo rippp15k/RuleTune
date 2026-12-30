@@ -1,5 +1,7 @@
 package com.maxrave.simpmusic.ui.component
 
+import com.maxrave.simpmusic.ui.icon.ArrowForwardIos
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -98,9 +100,9 @@ fun RvxHomeGrid(navController: NavController) {
         }
     val tiles = (listOf(liked) + played.map { it.second } + fill).take(8)
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         tiles.chunked(2).forEachIndexed { row, pair ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().rvxAppear(row)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().rvxAppear(row)) {
                 pair.forEach { RvxTile(it, Modifier.weight(1f)) }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -118,16 +120,17 @@ private fun RvxTile(
         modifier =
             modifier
                 .rvxPress()
-                .height(56.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .height(64.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
                 .clickable(onClick = tile.open),
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier =
                 Modifier
-                    .size(56.dp)
+                    .size(64.dp)
                     .background(
                         Brush.linearGradient(
                             if (tile.liked) {
@@ -149,7 +152,7 @@ private fun RvxTile(
                     model = tile.art,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(56.dp),
+                    modifier = Modifier.size(64.dp),
                 )
             }
         }
@@ -161,7 +164,13 @@ private fun RvxTile(
             fontWeight = FontWeight.Bold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+        )
+        Icon(
+            SimpIcons.ArrowForwardIos,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            modifier = Modifier.padding(end = 10.dp).size(12.dp),
         )
     }
 }

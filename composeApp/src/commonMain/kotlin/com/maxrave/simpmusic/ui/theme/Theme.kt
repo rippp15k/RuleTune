@@ -1,5 +1,6 @@
 package com.maxrave.simpmusic.ui.theme
 
+import androidx.compose.material3.Shapes
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,6 +58,16 @@ private val LightAppColors =
 
 val LocalAppColors = staticCompositionLocalOf { DarkAppColors }
 
+/** The corners every component takes, so cards, menus, dialogs and sheets agree. */
+private val AppShapes =
+    Shapes(
+        extraSmall = RoundedCornerShape(8.dp),
+        small = RoundedCornerShape(10.dp),
+        medium = RoundedCornerShape(14.dp),
+        large = RoundedCornerShape(18.dp),
+        extraLarge = RoundedCornerShape(24.dp),
+    )
+
 /** The one corner every rounded artwork takes — covers, thumbnails, sleeves — as Spotify's 4dp. */
 val ArtworkShape = RoundedCornerShape(12.dp)
 
@@ -107,9 +118,9 @@ val LocalAppIsDark = staticCompositionLocalOf { true }
  */
 val LocalSheetOverDarkScreen = staticCompositionLocalOf { false }
 
-/** RuleTune dark palette: logo red on near-black (pure black when AMOLED). */
-private fun ColorScheme.withBrandDark(amoled: Boolean): ColorScheme {
-    val page = if (amoled) Color.Black else Color(0xFF0B0B0C)
+/** RuleTune dark palette: logo red on pure black, grouped surfaces in charcoal. */
+private fun ColorScheme.withBrandDark(): ColorScheme {
+    val page = Color.Black
     return copy(
         primary = Color(0xFFE8141C),
         onPrimary = Color.White,
@@ -125,16 +136,16 @@ private fun ColorScheme.withBrandDark(amoled: Boolean): ColorScheme {
         onBackground = Color(0xFFF4F4F5),
         surface = page,
         onSurface = Color(0xFFF4F4F5),
-        surfaceVariant = Color(0xFF2A2A2E),
-        onSurfaceVariant = Color(0xFFB8B8BE),
+        surfaceVariant = Color(0xFF2C2C2E),
+        onSurfaceVariant = Color(0xFF9E9EA6),
         surfaceTint = Color(0xFFE8141C),
         surfaceContainerLowest = Color.Black,
-        surfaceContainerLow = Color(0xFF111113),
-        surfaceContainer = Color(0xFF161618),
-        surfaceContainerHigh = Color(0xFF1E1E21),
-        surfaceContainerHighest = Color(0xFF28282C),
+        surfaceContainerLow = Color(0xFF121214),
+        surfaceContainer = Color(0xFF1C1C1E),
+        surfaceContainerHigh = Color(0xFF1C1C1E),
+        surfaceContainerHighest = Color(0xFF2C2C2E),
         outline = Color(0xFF7C7C84),
-        outlineVariant = Color(0xFF343438),
+        outlineVariant = Color(0xFF2E2E31),
     )
 }
 
@@ -227,7 +238,7 @@ fun AppTheme(
                 modifyColorScheme = { cs ->
                     when {
                         !isDark -> cs.withNeutralLightSurfaces()
-                        isBrand -> cs.withBrandDark(isAmoled)
+                        isBrand -> cs.withBrandDark()
                         else -> cs
                     }
                 },
@@ -242,7 +253,7 @@ fun AppTheme(
                 seedColor = seedColor,
                 isDark = true,
                 style = style,
-                modifyColorScheme = { cs -> if (isBrand) cs.withBrandDark(false) else cs },
+                modifyColorScheme = { cs -> if (isBrand) cs.withBrandDark() else cs },
             )
         }
     SystemBarAppearanceEffect(isDark)
@@ -250,6 +261,7 @@ fun AppTheme(
     CompositionLocalProvider(LocalSystemFont provides systemFont, LocalTextScale provides textSize.scale) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
+            shapes = AppShapes,
             content = {
                 CompositionLocalProvider(
                     LocalRippleConfiguration provides SoftRippleConfiguration,
@@ -324,6 +336,7 @@ fun ForceDarkContent(content: @Composable () -> Unit) {
     val darkScheme = LocalForcedDarkColorScheme.current ?: MaterialTheme.colorScheme
     MaterialExpressiveTheme(
         colorScheme = darkScheme,
+        shapes = AppShapes,
         content = {
             CompositionLocalProvider(
                 LocalForceDarkText provides true,
@@ -360,6 +373,7 @@ fun SheetTheme(content: @Composable () -> Unit) {
     val appIsDark = LocalAppIsDark.current
     MaterialExpressiveTheme(
         colorScheme = appScheme,
+        shapes = AppShapes,
         content = {
             CompositionLocalProvider(
                 LocalForceDarkText provides false,
