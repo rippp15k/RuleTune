@@ -40,6 +40,8 @@ import com.maxrave.simpmusic.ui.component.LyricsSheetHeader
 import com.maxrave.simpmusic.ui.component.SheetSurface
 import com.maxrave.simpmusic.ui.component.SurfaceDarkColors
 import com.maxrave.simpmusic.ui.component.rememberSurfaceDarkColors
+import com.maxrave.simpmusic.ui.component.rvxSquash
+import com.maxrave.simpmusic.ui.component.rvxStagger
 import com.maxrave.simpmusic.ui.theme.typo
 import kotlinx.coroutines.launch
 
@@ -116,7 +118,7 @@ internal fun RvxChordFixSheet(
                 LazyColumn(state = list, modifier = Modifier.heightIn(max = 420.dp).padding(horizontal = 16.dp)) {
                     items(bars.size) { b ->
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            modifier = Modifier.fillMaxWidth().rvxStagger(b - list.firstVisibleItemIndex.coerceAtMost(b)).padding(vertical = 3.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -190,6 +192,7 @@ private fun Choice(
         textAlign = TextAlign.Center,
         modifier =
             modifier
+                .rvxSquash()
                 .clip(RoundedCornerShape(10.dp))
                 .background(colors.content.copy(alpha = if (selected) 0.28f else base))
                 .clickable(onClick = onClick)

@@ -28,7 +28,7 @@ object RvxChordAnalyzer {
     private const val HOP = 1024
     private const val SILENCE = 24
     // A change of chord on a beat costs this much, and less on the first beat of a bar.
-    private const val SWITCH_COST = 0.4f
+    private const val SWITCH_COST = 0.25f
     private const val BAR_SHARE = 0.3f
 
     // Notes looked for (MIDI numbers), the spectrum bins read, and how the salience is measured.

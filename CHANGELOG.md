@@ -1,6 +1,9 @@
 # Changelog RuleTune
 
 ## Terbaru
+- Chord lebih cepat berganti, tidak mudah tertahan di satu chord.
+- Antrean: geser untuk menghapus dengan tombol Batal, kartu terangkat saat diurutkan, dan daftar membal di ujung.
+- Animasi kecil pada tombol, panel gitar, dan perbandingan lirik asli dengan lirik yang diubah.
 - Chord yang salah bisa diperbaiki sendiri lewat Atur, lalu Perbaiki chord.
 - Lirik bisa diubah sendiri dari menu lagu. Hanya tampil di ponsel ini.
 - Bass tidak lagi ikut dibaca sebagai chord.

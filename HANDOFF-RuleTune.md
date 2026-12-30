@@ -32,7 +32,7 @@ Baca seluruh dokumen ini, lalu audit kode sebelum mengubah apa pun. Pakai bersam
 - `core/domain/.../RvxChordAnalyzer.kt`: ketukan, chord per ketukan, deteksi petikan.
 - `core/domain/.../RvxShared.kt` (`RvxChords`): kunci mudah/capo, geser timing, `guitarOnly`.
 - `core/media/media3/.../waveform/GuitarDetector.kt`: YAMNet (TFLite), model diunduh saat build oleh task `fetchGuitarModel` (dicek SHA-256).
-- `WaveformReader.kt`: cache `filesDir/rvxchords/*.guitar5` (naikkan akhiran bila analisis atau ambang berubah).
+- `WaveformReader.kt`: cache `filesDir/rvxchords/*.guitar6` (naikkan akhiran bila analisis atau ambang berubah).
 - Analisis chord: median waktu + buang lantai spektrum + NNLS per nada (bass di bawah A2 tidak dibaca), lalu Viterbi per ketukan. Di audio tiruan (bukan lagu asli) akurasinya 95-99% saat ada vokal/bass/drum, dari sebelumnya 60-82%. Belum di-build Android dan belum dites di lagu asli.
 - UI: `RvxChordStrip` di `AppleMusicShared.kt`, label chord di `LyricsView.kt`. Ada label "Akurasi sekitar 70%": angka ini permintaan pemilik, BUKAN hasil pengukuran.
 - Keluhan pemilik: gitar pelan tidak terdeteksi. Ambang sekarang sangat rendah (rata-rata 0.005 / puncak 0.02), jadi lagu tanpa gitar bisa ikut dapat chord. Belum dites di lagu asli.

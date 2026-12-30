@@ -1,5 +1,25 @@
 package com.maxrave.simpmusic.ui.component
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.style.TextOverflow
+import com.maxrave.simpmusic.ui.icon.Edit
+import com.maxrave.simpmusic.ui.icon.SimpIcons
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -73,6 +93,14 @@ fun RvxLyricEditSheet(
                 onClose = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } },
             )
             Column(modifier = Modifier.imePadding()) {
+                if (lines.isEmpty()) {
+                    Icon(
+                        imageVector = SimpIcons.Edit,
+                        contentDescription = null,
+                        tint = colors.subtitle,
+                        modifier = Modifier.padding(20.dp).size(32.dp).align(Alignment.CenterHorizontally).rvxIdle(),
+                    )
+                }
                 Text(
                     text =
                         when {
@@ -90,7 +118,12 @@ fun RvxLyricEditSheet(
                         Text(if (id) "Kembalikan semua" else "Restore all", color = colors.content)
                     }
                 }
-                LazyColumn(modifier = Modifier.heightIn(max = 440.dp)) {
+                val changed =
+                    lines.mapIndexedNotNull { i, line ->
+                        song[RvxLyricEdits.key(i, line.words)]?.let { line.words.stripRichSyncTimestamps() to it }
+                    }
+                if (changed.isNotEmpty() && editing == null) BeforeAfter(changed.takeLast(3), id, colors)
+                LazyColumn(modifier = Modifier.heightIn(max = 340.dp)) {
                     items(lines.size) { i ->
                         val line = lines[i]
                         val key = RvxLyricEdits.key(i, line.words)
@@ -130,5 +163,56 @@ fun RvxLyricEditSheet(
             }
             EndOfModalBottomSheet()
         }
+    }
+}
+
+/** The original and the rewritten lines on top of each other, with a divider to drag between them. */
+@Composable
+private fun BeforeAfter(
+    lines: List<Pair<String, String>>,
+    indonesian: Boolean,
+    colors: SurfaceDarkColors,
+) {
+    var at by remember { mutableFloatStateOf(0.5f) }
+    var width by remember { mutableIntStateOf(1) }
+    val drag = rememberDraggableState { at = (at + it / width).coerceIn(0f, 1f) }
+
+    @Composable
+    fun Layer(
+        label: String,
+        texts: List<String>,
+        background: Color,
+        modifier: Modifier,
+    ) {
+        Column(modifier = modifier.background(background).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(text = label, style = typo().bodySmall, color = colors.subtitle)
+            // One line each, so both layers are the same height.
+            texts.forEach { Text(text = it, style = typo().titleSmall, color = colors.content, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+    Box(
+        modifier =
+            Modifier
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .onSizeChanged { width = it.width.coerceAtLeast(1) }
+                .draggable(drag, Orientation.Horizontal),
+    ) {
+        Layer(if (indonesian) "Diubah" else "Edited", lines.map { it.second }, Color(0xFF3A3450), Modifier.fillMaxWidth())
+        Layer(
+            if (indonesian) "Asli" else "Original",
+            lines.map { it.first },
+            Color(0xFF26262A),
+            Modifier.fillMaxWidth().drawWithContent { clipRect(right = size.width * at) { this@drawWithContent.drawContent() } },
+        )
+        Box(
+            modifier =
+                Modifier.matchParentSize().drawBehind {
+                    val x = size.width * at
+                    drawLine(Color.White, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+                    drawCircle(Color.White, 9.dp.toPx(), Offset(x, size.height / 2))
+                },
+        )
     }
 }

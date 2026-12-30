@@ -1,5 +1,13 @@
 package com.maxrave.simpmusic.ui.component
 
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.dp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -69,6 +77,19 @@ fun LazyItemScope.DraggableItem(
     val current: Float by animateFloatAsState(dragDropState.draggingItemOffset)
     val previous: Float by animateFloatAsState(dragDropState.previousItemOffset.value)
     val dragging = index == dragDropState.currentIndexOfDraggedItem
+    // The card picked up is raised: a little larger, tilted and lit, with a tap under the finger.
+    val lift by animateFloatAsState(if (dragging) 1f else 0f, spring(dampingRatio = 0.45f))
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(dragging) {
+        if (dragging) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+    val lifted =
+        Modifier
+            .graphicsLayer {
+                scaleX = 1f + 0.04f * lift
+                scaleY = 1f + 0.04f * lift
+                rotationZ = -1.2f * lift
+            }.background(Color.White.copy(alpha = (0.12f * lift).coerceIn(0f, 1f)), RoundedCornerShape(14.dp))
     val draggingModifier =
         if (dragging) {
             Modifier
@@ -89,7 +110,7 @@ fun LazyItemScope.DraggableItem(
                 placementSpec = tween(easing = FastOutLinearInEasing),
             )
         }
-    Column(modifier = modifier.then(draggingModifier)) {
+    Column(modifier = modifier.then(draggingModifier).then(lifted)) {
         content(dragging)
     }
 }

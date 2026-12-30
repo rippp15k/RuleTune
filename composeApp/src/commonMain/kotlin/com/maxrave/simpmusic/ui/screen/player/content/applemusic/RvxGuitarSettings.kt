@@ -44,6 +44,8 @@ import com.maxrave.simpmusic.ui.component.EndOfModalBottomSheet
 import com.maxrave.simpmusic.ui.component.LyricsSheetHeader
 import com.maxrave.simpmusic.ui.component.SheetSurface
 import com.maxrave.simpmusic.ui.component.SurfaceDarkColors
+import com.maxrave.simpmusic.ui.component.rvxSquash
+import com.maxrave.simpmusic.ui.component.rvxStagger
 import com.maxrave.simpmusic.ui.component.rememberSurfaceDarkColors
 import com.maxrave.simpmusic.ui.icon.Add
 import com.maxrave.simpmusic.ui.icon.Remove
@@ -88,6 +90,7 @@ internal fun RvxGuitarControls(
         Row(
             modifier =
                 Modifier
+                    .rvxSquash()
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.14f))
                     .clickable { open = true }
@@ -155,7 +158,7 @@ private fun RvxGuitarSheet(
                 onClose = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } },
             )
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-                Section(if (id) "Nada" else "Key", colors)
+                Section(if (id) "Nada" else "Key", colors, 0)
                 // No choice kept means the easiest key; a kept zero means the key of the recording.
                 Segments(
                     labels = if (id) listOf("Mudah dimainkan", "Nada asli") else listOf("Easy shapes", "Original key"),
@@ -179,7 +182,7 @@ private fun RvxGuitarSheet(
                     onMore = { setShift(shift + 1) },
                 )
 
-                Section(if (id) "Sinkronisasi" else "Timing", colors)
+                Section(if (id) "Sinkronisasi" else "Timing", colors, 1)
                 Stepper(
                     title = if (id) "Waktu chord" else "Chord timing",
                     value = timingLabel(delayMs, id),
@@ -190,7 +193,7 @@ private fun RvxGuitarSheet(
                     onMore = { setDelay(delayMs + 100) },
                 )
 
-                Section(if (id) "Latihan" else "Practice", colors)
+                Section(if (id) "Latihan" else "Practice", colors, 2)
                 Text(text = if (id) "Kecepatan lagu" else "Song speed", style = typo().titleSmall, color = colors.content)
                 Spacer(modifier = Modifier.height(8.dp))
                 val speeds = listOf(0.5f, 0.75f, 1f)
@@ -237,7 +240,7 @@ private fun RvxGuitarSheet(
                     }
                 }
 
-                Section("Chord", colors)
+                Section("Chord", colors, 3)
                 ActionRow(
                     title = if (id) "Perbaiki chord" else "Correct the chords",
                     subtitle = if (id) "Ganti chord yang salah, tersimpan di ponsel" else "Replace a wrong chord, kept on this phone",
@@ -245,7 +248,7 @@ private fun RvxGuitarSheet(
                     colors = colors,
                 ) { fixing = true }
 
-                Section(if (id) "Tampilan" else "Display", colors)
+                Section(if (id) "Tampilan" else "Display", colors, 4)
                 if (onDiagram != null) {
                     ToggleRow(
                         title = if (id) "Diagram jari" else "Finger diagram",
@@ -286,8 +289,14 @@ private fun timingLabel(
 private fun Section(
     title: String,
     colors: SurfaceDarkColors,
+    order: Int,
 ) {
-    Text(text = title, style = typo().bodySmall, color = colors.subtitle, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+    Text(
+        text = title,
+        style = typo().bodySmall,
+        color = colors.subtitle,
+        modifier = Modifier.rvxStagger(order * 2).padding(top = 18.dp, bottom = 8.dp),
+    )
 }
 
 @Composable
@@ -351,7 +360,7 @@ private fun RoundButton(
     colors: SurfaceDarkColors,
     onClick: () -> Unit,
 ) {
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp).clip(CircleShape).background(colors.content.copy(alpha = 0.1f))) {
+    IconButton(onClick = onClick, modifier = Modifier.size(40.dp).rvxSquash().clip(CircleShape).background(colors.content.copy(alpha = 0.1f))) {
         Icon(imageVector = icon, contentDescription = description, tint = colors.content, modifier = Modifier.size(20.dp))
     }
 }

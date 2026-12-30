@@ -1021,6 +1021,7 @@ fun QueueBottomSheet(
             skipPartiallyExpanded = true,
         )
     val lazyListState = rememberLazyListState()
+    val removal = rememberQueueRemoval(musicServiceHandler)
     val dragDropState =
         rememberDragDropState(lazyListState) { from, to ->
             coroutineScope.launch {
@@ -1229,6 +1230,7 @@ fun QueueBottomSheet(
                         }
                     // Wraps the list so the Desktop scrollbar can lie over its right edge; sized by the list alone.
                     Box {
+                        RubberBand {
                         LazyColumn(
                             horizontalAlignment = Alignment.Start,
                             state = lazyListState,
@@ -1292,13 +1294,11 @@ fun QueueBottomSheet(
                                         modifier = Modifier,
                                     ) { _ ->
                                         // The playing track cannot be swiped away.
+                                        val rowKey = queueRowKeys.getOrElse(index) { track.videoId }
                                         SwipeToRemove(
                                             enabled = track.videoId != songEntity?.videoId,
-                                            onRemove = {
-                                                if (queue.getOrNull(index)?.videoId == track.videoId) {
-                                                    coroutineScope.launch { musicServiceHandler.removeMediaItem(index) }
-                                                }
-                                            },
+                                            removed = removal.pending == rowKey,
+                                            onRemove = { removal.request(rowKey) },
                                         ) {
                                         SongFullWidthItems(
                                             track = track,
@@ -1313,11 +1313,6 @@ fun QueueBottomSheet(
                                             },
                                             onMoreClickListener = {
                                                 showQueueItemBottomSheet(index)
-                                            },
-                                            onAddToQueue = {
-                                                sharedViewModel.addListToQueue(
-                                                    arrayListOf(track),
-                                                )
                                             },
                                         )
                                         }
@@ -1338,10 +1333,12 @@ fun QueueBottomSheet(
                                 EndOfPage()
                             }
                         }
+                        }
                         VerticalScrollBar(
                             scrollState = lazyListState,
                             modifier = Modifier.matchParentSize(),
                         )
+                        UndoBar(removal, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
                     }
                 }
             }

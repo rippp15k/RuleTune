@@ -58,6 +58,10 @@ import com.maxrave.domain.mediaservice.handler.QueueData
 import com.maxrave.domain.mediaservice.handler.RepeatState
 import com.maxrave.simpmusic.expect.ui.DeviceVolumeController
 import com.maxrave.simpmusic.expect.ui.VerticalScrollBar
+import com.maxrave.simpmusic.ui.component.RubberBand
+import com.maxrave.simpmusic.ui.component.SwipeToRemove
+import com.maxrave.simpmusic.ui.component.UndoBar
+import com.maxrave.simpmusic.ui.component.rememberQueueRemoval
 import com.maxrave.simpmusic.ui.component.DraggableItem
 import com.maxrave.simpmusic.ui.component.SongFullWidthItems
 import com.maxrave.simpmusic.ui.component.rememberDragDropState
@@ -208,6 +212,7 @@ internal fun AppleMusicQueueView(
                 .collect { if (it && loadMoreState == QueueData.StateSource.STATE_INITIALIZED) musicServiceHandler.loadMore() }
         }
         var overscrollJob by remember { mutableStateOf<Job?>(null) }
+        val removal = rememberQueueRemoval(musicServiceHandler)
 
         Box(
             modifier =
@@ -215,6 +220,7 @@ internal fun AppleMusicQueueView(
                     .weight(1f)
                     .appleMusicVerticalFadeEdges(topFade = QUEUE_TOP_FADE, bottomFade = QUEUE_BOTTOM_FADE),
         ) {
+            RubberBand(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = lazyListState,
                 // Space at BOTH ends equal to the fade at that end, so each fade lands on blank
@@ -276,24 +282,33 @@ internal fun AppleMusicQueueView(
                         // Owner's call: the OLD queue sheet's row component, verbatim — no bespoke
                         // row. Long-press-drag reorders (list-level gesture above); ⋯ opens the
                         // full song sheet with the queue's own rows, hosted by the player screen.
-                        SongFullWidthItems(
-                            track = track,
-                            isPlaying = false,
-                            modifier = Modifier.fillMaxWidth(),
-                            onClickListener = { videoId ->
-                                if (videoId == track.videoId) actions.onSeekToQueueIndex(queueIndex)
-                            },
-                            onMoreClickListener = {
-                                actions.onQueueItemMore(queueIndex, track)
-                            },
-                        )
+                        val rowKey = rowKeys.getOrElse(queueIndex) { track.videoId }
+                        SwipeToRemove(
+                            enabled = true,
+                            removed = removal.pending == rowKey,
+                            onRemove = { removal.request(rowKey) },
+                        ) {
+                            SongFullWidthItems(
+                                track = track,
+                                isPlaying = false,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClickListener = { videoId ->
+                                    if (videoId == track.videoId) actions.onSeekToQueueIndex(queueIndex)
+                                },
+                                onMoreClickListener = {
+                                    actions.onQueueItemMore(queueIndex, track)
+                                },
+                            )
+                        }
                     }
                 }
+            }
             }
             VerticalScrollBar(
                 scrollState = lazyListState,
                 modifier = Modifier.padding(top = QUEUE_TOP_FADE, bottom = QUEUE_BOTTOM_FADE),
             )
+            UndoBar(removal, Modifier.align(Alignment.BottomCenter))
         }
 
         AppleMusicBottomCluster(
