@@ -1,6 +1,8 @@
 # Changelog RuleTune
 
 ## Terbaru
+- Main gitar layar penuh, tombol kembali, senar bisa ditarik, dan panduan cara main.
+- Api beruntun digambar ulang dan kartunya lebih lega.
 - Main gitar: pilih lagu lalu mainkan mengikuti chord-nya, gitar baru, dan layar ajakan memiringkan HP ke kanan.
 - Game baru di Beranda: Main gitar.
 - Tombol hapus kini tombol biasa; tahan baru diminta saat konfirmasi.

@@ -1182,5 +1182,7 @@ fun App(
                 }
             },
         )
+        // Last, so it covers everything, the bars of the app included.
+        com.maxrave.simpmusic.ui.component.RvxGameHost(onPlay = viewModel::loadSharedMediaItem)
     }
 }

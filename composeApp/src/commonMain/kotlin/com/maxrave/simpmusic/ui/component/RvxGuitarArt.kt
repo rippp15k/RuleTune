@@ -95,6 +95,7 @@ internal fun DrawScope.strikeBar(flash: Float) {
 internal fun DrawScope.strings(
     now: Float,
     plucked: FloatArray,
+    pulled: Array<Offset?>,
 ) {
     val w = size.width
     for (s in 0..5) {
@@ -109,6 +110,14 @@ internal fun DrawScope.strings(
             lift: Float,
             width: Float,
         ) {
+            val held = pulled[s]
+            if (held != null) {
+                // Pulled tight over the finger.
+                val tip = Offset(held.x, y + held.y + lift)
+                drawLine(color, Offset(0f, y + lift), tip, width, StrokeCap.Round)
+                drawLine(color, tip, Offset(w, y + lift), width, StrokeCap.Round)
+                return
+            }
             if (swing < 0.4f) {
                 drawLine(color, Offset(0f, y + lift), Offset(w, y + lift), width)
                 return

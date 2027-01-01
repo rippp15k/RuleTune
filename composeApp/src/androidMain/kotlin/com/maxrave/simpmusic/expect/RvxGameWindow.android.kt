@@ -1,6 +1,8 @@
 package com.maxrave.simpmusic.expect
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -12,7 +14,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -23,17 +24,19 @@ actual fun RvxGameWindow(onTurnedRight: () -> Unit) {
     val context = LocalContext.current
     val turned by rememberUpdatedState(onTurnedRight)
 
-    // The dialog's own window, so nothing needs putting back when it closes.
+    // The app's own window: bars hidden while the game is up, and put back when it closes.
     DisposableEffect(view) {
-        (view.parent as? DialogWindowProvider)?.window?.let { window ->
-            window.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            WindowCompat.getInsetsController(window, view).apply {
-                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                hide(WindowInsetsCompat.Type.systemBars())
-            }
+        var owner: Context? = view.context
+        while (owner != null && owner !is Activity) owner = (owner as? ContextWrapper)?.baseContext
+        val window = (owner as? Activity)?.window
+        val bars = window?.let { WindowCompat.getInsetsController(it, view) }
+        window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            bars?.show(WindowInsetsCompat.Type.systemBars())
         }
-        onDispose {}
     }
 
     DisposableEffect(context) {

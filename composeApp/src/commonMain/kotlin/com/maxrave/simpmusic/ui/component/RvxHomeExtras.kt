@@ -92,17 +92,45 @@ private fun RvxStreakCard(indonesian: Boolean) {
                 .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp))
                 .padding(18.dp),
     ) {
+        // The greeting and Share have a row of their own, so the count never has to squeeze.
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RvxFlame(litToday, Modifier.size(58.dp), streak)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(greeting, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            Text(greeting, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            if (streak > 0) {
                 Text(
-                    if (indonesian) "$shownStreak hari beruntun" else "$shownStreak day streak",
+                    if (indonesian) "Bagikan" else "Share",
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 22.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
+                    modifier =
+                        Modifier
+                            .rvxPress(0.92f)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+                            .clickable { com.maxrave.simpmusic.RvxAccount.shareStreak(streak) }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
                 )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RvxFlame(litToday, Modifier.size(88.dp), streak)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "$shownStreak",
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 44.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                    Text(
+                        if (indonesian) "hari beruntun" else "day streak",
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                }
                 Text(
                     when {
                         !litToday && indonesian -> "Putar satu lagu buat jaga apinya"
@@ -112,21 +140,6 @@ private fun RvxStreakCard(indonesian: Boolean) {
                     },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
-                )
-            }
-            if (streak > 0) {
-                Text(
-                    if (indonesian) "Bagikan" else "Share",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier =
-                        Modifier
-                            .rvxPress(0.92f)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
-                            .clickable { com.maxrave.simpmusic.RvxAccount.shareStreak(streak) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
         }

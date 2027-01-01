@@ -20,6 +20,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import com.maxrave.simpmusic.ui.icon.ArrowBackIosNew
+import com.maxrave.simpmusic.expect.ui.PlatformBackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -76,8 +80,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.maxrave.domain.RvxChords
@@ -87,7 +89,6 @@ import com.maxrave.domain.repository.SongRepository
 import com.maxrave.simpmusic.expect.RvxGameWindow
 import com.maxrave.simpmusic.expect.rvxGuitarVoice
 import com.maxrave.simpmusic.ui.icon.ArrowForwardIos
-import com.maxrave.simpmusic.ui.icon.Close
 import com.maxrave.simpmusic.ui.icon.Pause
 import com.maxrave.simpmusic.ui.icon.PlayArrow
 import com.maxrave.simpmusic.ui.icon.SimpIcons
@@ -97,6 +98,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 /** The notes of each chord from the top string (low E) to the bottom one. */
@@ -131,10 +133,13 @@ private val TUNES =
 /** Which string each note of a chord's eight is on: an ordinary picking pattern. */
 private val PATTERN = intArrayOf(1, 3, 4, 5, 2, 4, 3, 5)
 
-private const val TRAVEL = 2.4f
-private const val WINDOW = 0.22f
+private const val TRAVEL = 2.8f
+private const val WINDOW = 0.28f
 private const val ROUNDS = 2
 private const val COUNTDOWN = 3f
+
+/** How long a miss shakes the screen, in seconds. */
+private const val SHAKE = 0.3f
 
 /** The six open strings, low E first. */
 private val OPEN_STRINGS = intArrayOf(40, 45, 50, 55, 59, 64)
@@ -251,6 +256,12 @@ fun RvxGameCard(onPlay: (String) -> Unit) {
             modifier = Modifier.size(14.dp),
         )
     }
+}
+
+/** Draws the game over the whole app. It sits at the root, so nothing shows around it. */
+@Composable
+fun RvxGameHost(onPlay: (String) -> Unit) {
+    val indonesian = Locale.current.language.let { it == "id" || it == "in" }
     if (RvxGame.open) RvxGameScreen(indonesian, onPlay) { RvxGame.open = false }
 }
 
@@ -285,7 +296,9 @@ private fun RvxGameScreen(
         }
     }
 
-    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    PlatformBackHandler(enabled = true, onBack = ::back)
+    // Touches stop here; the app underneath must not feel them.
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
         RvxGameWindow { if (stage == Stage.TURN) stage = Stage.PICK }
         Box(Modifier.fillMaxSize().background(Color(0xFF08060A))) {
             AnimatedContent(
@@ -356,6 +369,7 @@ private fun TurnPhone(
     )
     // Rests upright, rolls over, rests lying down.
     val rolled = FastOutSlowInEasing.transform(((turn - 0.2f) / 0.45f).coerceIn(0f, 1f))
+    Box(Modifier.padding(20.dp)) { BackButton(indonesian, onCancel) }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -414,7 +428,7 @@ private fun Pill(
         color = Color.White,
         fontSize = 14.sp,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.rvxPress().clip(CircleShape).background(color).clickable(onClick = onClick).padding(horizontal = 22.dp, vertical = 11.dp),
+        modifier = Modifier.rvxPress().clip(CircleShape).background(color).clickable(onClick = onClick).padding(horizontal = 22.dp, vertical = 14.dp),
     )
 }
 
@@ -425,9 +439,24 @@ private fun RoundButton(
 ) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(38.dp).rvxPress().clip(CircleShape).background(Color(0xCC1C1C1E)).clickable(onClick = onClick),
+        modifier = Modifier.size(48.dp).rvxPress().clip(CircleShape).background(Color(0xCC1C1C1E)).clickable(onClick = onClick),
     ) {
         content()
+    }
+}
+
+@Composable
+private fun BackButton(
+    indonesian: Boolean,
+    onClick: () -> Unit,
+) {
+    RoundButton(onClick) {
+        Icon(
+            SimpIcons.ArrowBackIosNew,
+            contentDescription = if (indonesian) "Kembali" else "Back",
+            tint = Color.White,
+            modifier = Modifier.size(22.dp),
+        )
     }
 }
 
@@ -450,7 +479,7 @@ private fun SongPicker(
 
     Column(Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            RoundButton(onClose) { Icon(SimpIcons.Close, contentDescription = if (indonesian) "Tutup" else "Close", tint = Color.White) }
+            BackButton(indonesian, onClose)
             Text(if (indonesian) "Pilih lagu" else "Pick a song", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 10.dp)) {
@@ -601,6 +630,19 @@ private fun Guitar(
     val plucked = remember(round) { FloatArray(6) { -100f } }
     var struckAt by remember(round) { mutableFloatStateOf(-100f) }
 
+    // Strings are timed on their own clock, so they still shake during the count and when paused.
+    var beat by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        val start = withFrameNanos { it }
+        while (true) beat = withFrameNanos { (it - start) / 1_000_000_000f }
+    }
+    var missedAt by remember(round) { mutableFloatStateOf(-100f) }
+    // Nothing moves until the player has read how it works and pressed start.
+    var ready by remember { mutableStateOf(false) }
+    // Where a finger is holding each string: across, and how far it is pulled.
+    val pulled = remember { arrayOfNulls<Offset>(6) }
+    val strumming = rememberCoroutineScope()
+
     LaunchedEffect(round) {
         val song = session.song
         if (song != null) {
@@ -614,7 +656,7 @@ private fun Guitar(
             val frame = withFrameNanos { it }
             val step = if (last < 0L) 0f else (frame - last) / 1_000_000_000f
             last = frame
-            if (paused) {
+            if (paused || !ready) {
                 // The strings keep settling while the song stands still.
                 if (running && song != null) handler.player.pause()
                 running = false
@@ -642,6 +684,9 @@ private fun Guitar(
                 if (!note.hit && !note.gone && elapsed - note.at > WINDOW) {
                     note.gone = true
                     combo = 0
+                    // A missed note shakes the guitar and buzzes the phone.
+                    missedAt = beat
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 }
             }
             notes.firstOrNull { !it.hit && !it.gone }?.let { next ->
@@ -663,13 +708,6 @@ private fun Guitar(
         }
     }
 
-    // Strings are timed on their own clock, so they still shake during the count and when paused.
-    var beat by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        val start = withFrameNanos { it }
-        while (true) beat = withFrameNanos { (it - start) / 1_000_000_000f }
-    }
-
     fun pluck(string: Int) {
         plucked[string] = beat
         val now = clock.floatValue
@@ -686,7 +724,25 @@ private fun Guitar(
         midiOf(due?.chord ?: chord, string)?.let { voice.pluck(string, it) }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    /** A tapped chord button sounds its chord, low string first. */
+    fun strum(name: String) {
+        chord = name
+        strumming.launch {
+            for (string in 0..5) {
+                val midi = midiOf(name, string) ?: continue
+                plucked[string] = beat
+                voice.pluck(string, midi)
+                delay(22)
+            }
+        }
+    }
+
+    Box(
+        Modifier.fillMaxSize().graphicsLayer {
+            val since = beat - missedAt
+            translationX = if (since < SHAKE) sin(since * 80f) * 9.dp.toPx() * (1f - since / SHAKE) else 0f
+        },
+    ) {
         // The guitar itself does not move, so it is not drawn again each frame.
         Canvas(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) { guitarBody() }
         Canvas(
@@ -695,33 +751,78 @@ private fun Guitar(
                 .pointerInput(round) {
                     awaitEachGesture {
                         val height = size.height.toFloat()
-                        val half = height * 0.0675f
+                        val spacing = stringY(height, 1) - stringY(height, 0)
+                        val reach = spacing / 2
                         val last = HashMap<PointerId, Float>()
+                        val grabbed = HashMap<PointerId, Int>()
+                        val rang = HashSet<PointerId>()
 
-                        fun stringAt(y: Float) = (0..5).firstOrNull { abs(stringY(height, it) - y) <= half }
+                        fun isDue(s: Int) = notes.any { !it.hit && !it.gone && it.string == s && abs(it.at - clock.floatValue) <= WINDOW }
+
+                        // A finger takes hold of a string. A note that is due sounds at once, to keep time.
+                        fun grab(
+                            id: PointerId,
+                            string: Int,
+                            at: Offset,
+                        ) {
+                            grabbed[id] = string
+                            pulled[string] = Offset(at.x, at.y - stringY(height, string))
+                            if (isDue(string)) {
+                                pluck(string)
+                                rang += id
+                            }
+                        }
+
+                        // The string slips off the finger, or is let go, and rings.
+                        fun letGo(id: PointerId) {
+                            val string = grabbed.remove(id) ?: return
+                            pulled[string] = null
+                            if (!rang.remove(id)) pluck(string) else plucked[string] = beat
+                        }
+
+                        fun move(
+                            id: PointerId,
+                            at: Offset,
+                        ) {
+                            val before = last.put(id, at.y)
+                            val held = grabbed[id]
+                            if (held != null) {
+                                val pull = at.y - stringY(height, held)
+                                if (abs(pull) <= reach) {
+                                    pulled[held] = Offset(at.x, pull)
+                                    return
+                                }
+                                letGo(id)
+                            }
+                            if (before == null) {
+                                (0..5).firstOrNull { abs(stringY(height, it) - at.y) <= reach }?.let { grab(id, it, at) }
+                                return
+                            }
+                            // Strings the finger passed over since the last look, in that order.
+                            val crossed = (0..5).filter { it != held && (stringY(height, it) - before) * (stringY(height, it) - at.y) <= 0f }
+                            for (string in if (at.y >= before) crossed else crossed.reversed()) {
+                                if (abs(at.y - stringY(height, string)) > reach / 2) pluck(string) else grab(id, string, at)
+                            }
+                        }
 
                         val first = awaitFirstDown()
-                        last[first.id] = first.position.y
-                        stringAt(first.position.y)?.let(::pluck)
-                        do {
-                            val event = awaitPointerEvent()
-                            for (change in event.changes) {
-                                if (!change.pressed) {
-                                    last.remove(change.id)
-                                    continue
+                        move(first.id, first.position)
+                        try {
+                            do {
+                                val event = awaitPointerEvent()
+                                for (change in event.changes) {
+                                    if (change.pressed) {
+                                        move(change.id, change.position)
+                                    } else {
+                                        letGo(change.id)
+                                        last.remove(change.id)
+                                    }
+                                    change.consume()
                                 }
-                                val y = change.position.y
-                                val before = last.put(change.id, y)
-                                if (before == null) {
-                                    stringAt(y)?.let(::pluck)
-                                } else {
-                                    // A swipe sounds every string it passes over, in that order.
-                                    val crossed = (0..5).filter { (stringY(height, it) - before) * (stringY(height, it) - y) < 0f }
-                                    (if (y >= before) crossed else crossed.reversed()).forEach(::pluck)
-                                }
-                                change.consume()
-                            }
-                        } while (event.changes.any { it.pressed })
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            pulled.fill(null)
+                        }
                     }
                 },
         ) {
@@ -735,7 +836,17 @@ private fun Guitar(
                 drawLine(Color(0x88E9D8FF), Offset(x + 6.dp.toPx(), stringY(size.height, 0)), Offset(x - 6.dp.toPx(), stringY(size.height, 5)), 4.dp.toPx(), StrokeCap.Round)
             }
             strikeBar(flash)
-            strings(beat, plucked)
+            strings(beat, plucked, pulled)
+            // The place to pluck next, marked on the bar.
+            notes.firstOrNull { !it.hit && !it.gone }?.let { next ->
+                val closing = ((next.at - now) / 1f).coerceIn(0f, 1f)
+                drawCircle(
+                    Color(0xFFFFC93C).copy(alpha = 1f - closing * 0.7f),
+                    size.height * (0.065f + 0.05f * closing),
+                    Offset(line, stringY(size.height, next.string)),
+                    style = Stroke(2.5.dp.toPx()),
+                )
+            }
             for (note in notes) {
                 val ahead = note.at - now
                 if (note.hit || ahead > TRAVEL || ahead < -WINDOW * 2) continue
@@ -743,6 +854,9 @@ private fun Guitar(
                 val near = abs(ahead) <= WINDOW
                 noteDot(at, if (note.gone) Color(0xFF77737A) else if (near) Color(0xFFFFC93C) else Color(0xFFC9D2FF), near)
             }
+            // A red wash over the guitar on a miss.
+            val missed = beat - missedAt
+            if (missed < SHAKE) drawRect(Color(0xFFFF2D3F).copy(alpha = 0.28f * (1f - missed / SHAKE)))
             // A ring that bursts from the bar on a hit.
             val since = beat - struckAt
             if (since < 0.35f) {
@@ -757,9 +871,9 @@ private fun Guitar(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 30.dp, top = 6.dp),
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 30.dp, top = 8.dp),
         ) {
-            RoundButton(onClose) { Icon(SimpIcons.Close, contentDescription = if (indonesian) "Keluar" else "Exit", tint = Color.White) }
+            BackButton(indonesian, onBack)
             Text(
                 (if (indonesian) "Skor: " else "Score: ") + score,
                 color = Color.White,
@@ -780,8 +894,6 @@ private fun Guitar(
                     tint = Color.White,
                 )
             }
-            // Stop: back to the list of songs.
-            RoundButton(onBack) { Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(Color.White)) }
         }
 
         // The chord buttons of this song, the one to hold lit up.
@@ -804,7 +916,8 @@ private fun Guitar(
                             .clip(CircleShape)
                             .background(if (on) MaterialTheme.colorScheme.primary else Color(0xFFF2EFF4))
                             .border(3.dp, Color(0x55000000), CircleShape)
-                            .clickable { chord = name },
+                            .rvxPress(0.9f)
+                            .clickable { strum(name) },
                 ) {
                     Text(name, color = if (on) Color.White else Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
@@ -820,9 +933,59 @@ private fun Guitar(
             Text("x${multiplier(combo)}", color = Color(0xFFFFB020), fontSize = 44.sp, fontWeight = FontWeight.ExtraBold)
         }
 
+        val showMiss by remember(round) { derivedStateOf { beat - missedAt < 0.5f } }
+        AnimatedVisibility(
+            visible = showMiss && !finished && !paused,
+            enter = scaleIn(spring(dampingRatio = 0.4f), initialScale = 1.6f) + fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+        ) {
+            Text(if (indonesian) "Meleset" else "Miss", color = Color(0xFFFF5A66), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        }
+
+        var praising by remember { mutableStateOf(false) }
+        LaunchedEffect(hits) {
+            if (hits == 0) return@LaunchedEffect
+            praising = true
+            delay(420)
+            praising = false
+        }
+        AnimatedVisibility(
+            visible = praising && !finished && !paused,
+            enter = scaleIn(spring(dampingRatio = 0.4f), initialScale = 0.4f) + fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+        ) {
+            Text(if (indonesian) "Pas!" else "Nice!", color = Color(0xFF6CF29A), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        }
+
         val count by remember(round) { derivedStateOf { ceil(-clock.floatValue).toInt() } }
-        if (count > 0 && !paused) {
+        if (count > 0 && !paused && ready) {
             Text("$count", color = Color.White, fontSize = 72.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.Center))
+        }
+
+        if (!ready) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xF21C1C1E))
+                        .padding(22.dp),
+            ) {
+                Text(if (indonesian) "Cara main" else "How to play", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                listOf(
+                    if (indonesian) "1. Titik bergerak dari kanan ke garis terang." else "1. Dots move from the right to the bright bar.",
+                    if (indonesian) "2. Saat titik sampai di lingkaran kuning, petik senarnya." else "2. When a dot reaches the yellow ring, pluck that string.",
+                    if (indonesian) "3. Senar bisa ditarik lalu dilepas, atau digesek untuk genjreng." else "3. Pull a string and let go, or swipe across to strum.",
+                    if (indonesian) "4. Lingkaran huruf di kanan adalah chord yang sedang dimainkan." else "4. The letters on the right are the chord being played.",
+                ).forEach { Text(it, color = Color(0xFFD0D0D6), fontSize = 13.sp) }
+                Box(Modifier.padding(top = 6.dp)) {
+                    Pill(if (indonesian) "Mulai" else "Start", MaterialTheme.colorScheme.primary) { ready = true }
+                }
+            }
         }
 
         if (finished || paused) {
@@ -849,6 +1012,7 @@ private fun Guitar(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Pill(if (indonesian) "Lagu lain" else "Other song", Color(0xFF2C2C2E), onBack)
                     Pill(if (indonesian) "Ulangi" else "Restart", Color(0xFF2C2C2E)) { round++ }
+                    Pill(if (indonesian) "Keluar" else "Exit", Color(0xFF2C2C2E), onClose)
                     if (!finished) Pill(if (indonesian) "Lanjut" else "Resume", MaterialTheme.colorScheme.primary) { paused = false }
                 }
             }
