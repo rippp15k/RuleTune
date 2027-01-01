@@ -61,6 +61,7 @@ fun RvxHomeExtras(
     val indonesian = Locale.current.language.let { it == "id" || it == "in" }
     Column(verticalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(top = 20.dp)) {
         RvxStreakCard(indonesian)
+        RvxGameCard(onPlay)
         RvxMostPlayed(indonesian, navController, onPlay)
     }
 }

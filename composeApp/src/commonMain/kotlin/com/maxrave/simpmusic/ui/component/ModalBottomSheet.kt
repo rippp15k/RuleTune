@@ -1,5 +1,6 @@
 package com.maxrave.simpmusic.ui.component
 
+import androidx.compose.ui.text.intl.Locale
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -1843,6 +1844,7 @@ fun NowPlayingBottomSheet(
                         ActionButton(
                             icon = SimpIcons.Delete,
                             text = Res.string.delete_lyrics,
+                            hint = deleteHint(),
                         ) {
                             pendingDeleteLyrics = onDeleteLyrics
                         }
@@ -2176,6 +2178,11 @@ fun SheetItemHeader(
     Spacer(modifier = Modifier.height(2.dp))
 }
 
+/** The small line under a delete row: a tap only asks, nothing goes yet. */
+@Composable
+private fun deleteHint(): String =
+    if (Locale.current.language.let { it == "id" || it == "in" }) "Tekan untuk menghapus" else "Tap to delete"
+
 @Composable
 fun ActionButton(
     icon: ImageVector,
@@ -2184,6 +2191,7 @@ fun ActionButton(
     textColor: Color? = null,
     iconColor: Color = Color.Unspecified,
     enable: Boolean = true,
+    hint: String? = null,
     onClick: () -> Unit,
 ) {
     val c = rememberSurfaceDarkColors()
@@ -2215,15 +2223,19 @@ fun ActionButton(
                         ColorFilter.tint(c.disabled)
                     },
             )
-            Text(
-                text = if (text != null) stringResource(text) else textString ?: "",
-                style = typo().titleSmall,
-                color = if (enable) textColor ?: c.content else c.disabled,
+            Column(
                 modifier =
                     Modifier
                         .padding(start = 10.dp)
                         .wrapContentHeight(Alignment.CenterVertically),
-            )
+            ) {
+                Text(
+                    text = if (text != null) stringResource(text) else textString ?: "",
+                    style = typo().titleSmall,
+                    color = if (enable) textColor ?: c.content else c.disabled,
+                )
+                if (hint != null) Text(text = hint, style = typo().bodySmall, color = c.subtitle)
+            }
         }
     }
 }
@@ -3460,13 +3472,45 @@ fun LocalPlaylistBottomSheet(
                     ) {
                         onAddToQueue()
                     }
-                    HoldToConfirm(
-                        label = stringResource(Res.string.delete_playlist),
-                        icon = SimpIcons.Delete,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        onDelete()
-                        hideModalBottomSheet()
+                    var askDelete by remember { mutableStateOf(false) }
+                    ActionButton(icon = SimpIcons.Delete, text = Res.string.delete_playlist, hint = deleteHint()) {
+                        askDelete = true
+                    }
+                    if (askDelete) {
+                        val indonesian = Locale.current.language.let { it == "id" || it == "in" }
+                        AlertDialog(
+                            containerColor = rememberSurfaceDarkColors().container,
+                            onDismissRequest = { askDelete = false },
+                            title = {
+                                Text(
+                                    text = if (indonesian) "Yakin mau dihapus?" else "Delete this playlist?",
+                                    style = typo().labelMedium,
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text =
+                                        if (indonesian) {
+                                            "Playlist yang dihapus tidak bisa dikembalikan."
+                                        } else {
+                                            "A deleted playlist cannot be brought back."
+                                        },
+                                    style = typo().bodyMedium,
+                                )
+                            },
+                            confirmButton = {
+                                HoldToConfirm(label = stringResource(Res.string.delete), icon = SimpIcons.Delete) {
+                                    askDelete = false
+                                    onDelete()
+                                    hideModalBottomSheet()
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { askDelete = false }) {
+                                    Text(text = stringResource(Res.string.cancel), style = typo().labelSmall)
+                                }
+                            },
+                        )
                     }
                     EndOfModalBottomSheet()
                 }

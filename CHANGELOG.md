@@ -1,6 +1,9 @@
 # Changelog RuleTune
 
 ## Terbaru
+- Main gitar: pilih lagu lalu mainkan mengikuti chord-nya, gitar baru, dan layar ajakan memiringkan HP ke kanan.
+- Game baru di Beranda: Main gitar.
+- Tombol hapus kini tombol biasa; tahan baru diminta saat konfirmasi.
 - Tampilan baru: hitam pekat, kartu charcoal, sudut dan jarak seragam, Beranda dan daftar Pustaka dirapikan.
 - Api streak kini bergerak seperti api.
 - Pengaturan baru paling atas: Jangan matikan lagu.

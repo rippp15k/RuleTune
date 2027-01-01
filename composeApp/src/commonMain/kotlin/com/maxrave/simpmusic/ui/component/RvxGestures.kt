@@ -232,7 +232,7 @@ fun HoldToConfirm(
                     when {
                         holding -> if (id) "Terus tahan..." else "Keep holding..."
                         cancelled -> if (id) "Batal, tidak ada yang dihapus" else "Cancelled, nothing removed"
-                        else -> if (id) "Tahan sampai penuh" else "Hold until full"
+                        else -> if (id) "Tekan terus, jangan dilepas" else "Press and hold"
                     },
                 style = typo().bodySmall,
                 color = ink.copy(alpha = 0.7f),
