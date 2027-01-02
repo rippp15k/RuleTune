@@ -248,7 +248,7 @@ private fun RvxGameScreen(
                 Stage.PLAY ->
                     when {
                         current?.song != null -> Stage.PICK
-                        current?.tune != null -> Stage.PRACTICE
+                        current?.tune != null -> Stage.MODE
                         else -> Stage.MODE
                     }
             }
@@ -275,24 +275,32 @@ private fun RvxGameScreen(
                                     if (mode == Stage.PLAY) {
                                         session = Session(if (indonesian) "Main bebas" else "Free play", null, null)
                                     }
-                                    stage = mode
+                                    if (mode == Stage.PRACTICE) {
+                                        // Straight into a tune, a different one each time.
+                                        val tune = TUNES.random()
+                                        session = Session(tune.name, null, tune)
+                                        sheet = beatsOf(tune)
+                                        stage = Stage.PLAY
+                                    } else {
+                                        stage = mode
+                                    }
                                 }
                             Stage.PICK ->
                                 SongPicker(indonesian, onBack = ::back) { picked ->
                                     session = picked
                                     stage = Stage.LOADING
                                 }
-                            Stage.PRACTICE ->
-                                PracticePicker(indonesian, onBack = ::back) { tune ->
-                                    session = Session(tune.name, null, tune)
-                                    sheet = beatsOf(tune)
-                                    stage = Stage.PLAY
-                                }
                             Stage.LOADING ->
                                 session?.song?.let { song ->
-                                    Loading(indonesian, song, onPlay, onBack = ::back) {
+                                    var detect by remember(song.videoId) { mutableStateOf(false) }
+                                    val ready: (List<RvxChords.Heard>) -> Unit = {
                                         sheet = it
                                         stage = Stage.PLAY
+                                    }
+                                    if (detect) {
+                                        Loading(indonesian, song, onPlay, onBack = ::back, onReady = ready)
+                                    } else {
+                                        RvxChordSource(indonesian, song, onPlay, onBack = ::back, onDetect = { detect = true }, onReady = ready)
                                     }
                                 }
                             else ->
@@ -516,27 +524,6 @@ private fun ModeCard(
         Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
             Text(title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Text(subtitle, color = Color(0xFFD0D0D6), fontSize = 12.sp)
-        }
-    }
-}
-
-@Composable
-private fun PracticePicker(
-    indonesian: Boolean,
-    onBack: () -> Unit,
-    onPick: (Tune) -> Unit,
-) {
-    GameScreen(indonesian, if (indonesian) "Latihan" else "Practice", onBack) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth().weight(1f)) {
-            TUNES.forEachIndexed { index, tune ->
-                ModeCard(
-                    index,
-                    Res.drawable.rvx_mode_practice,
-                    tune.name,
-                    tune.chords.joinToString("  "),
-                    Modifier.weight(1f),
-                ) { onPick(tune) }
-            }
         }
     }
 }

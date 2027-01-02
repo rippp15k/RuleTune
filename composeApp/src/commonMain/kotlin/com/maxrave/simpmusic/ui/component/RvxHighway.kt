@@ -1,6 +1,8 @@
 package com.maxrave.simpmusic.ui.component
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,8 +23,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import kotlinx.coroutines.launch
+import com.maxrave.domain.manager.DataStoreManager
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -31,6 +38,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,10 +65,14 @@ import com.maxrave.domain.mediaservice.handler.MediaPlayerHandler
 import com.maxrave.simpmusic.expect.rvxGuitarVoice
 import com.maxrave.simpmusic.ui.icon.Pause
 import com.maxrave.simpmusic.ui.icon.SimpIcons
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.ceil
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import org.koin.compose.koinInject
 
 private const val LANES = 4
@@ -91,19 +103,13 @@ private class Gem(
 }
 
 /** Notes from the beats of a song: the lane follows the chord, and a long gap makes a held note. */
-private fun gemsOf(
-    sheet: List<RvxChords.Heard>,
-    easy: Boolean,
-): List<Gem> {
+private fun gemsOf(sheet: List<RvxChords.Heard>): List<Gem> {
     val named = sheet.filter { it.name.isNotEmpty() }
     val chords = named.map { it.name }.distinct()
     val picked = ArrayList<RvxChords.Heard>()
-    var step = 0
     for (beat in named) {
         if (picked.isNotEmpty() && beat.ms - picked.last().ms < 300) continue
-        if (beat.down || picked.lastOrNull()?.name != beat.name) step = 0
-        if (!easy || step % 2 == 0) picked.add(beat)
-        step++
+        picked.add(beat)
     }
     var run = 0
     return picked.mapIndexed { i, beat ->
@@ -150,11 +156,15 @@ internal fun RvxHighway(
     val voice = remember { rvxGuitarVoice() }
     DisposableEffect(voice) { onDispose { voice.release() } }
     val haptic = LocalHapticFeedback.current
+    val store = koinInject<DataStoreManager>()
+    val scope = rememberCoroutineScope()
+    // The song plays softer under the guitar. This gain is separate from the player's volume, which is left alone.
+    val songVolume = RvxGameSettings.songVolume
+    LaunchedEffect(songVolume) { handler.player.sleepFadeFactor = songVolume }
+    DisposableEffect(Unit) { onDispose { handler.player.sleepFadeFactor = 1f } }
 
     var round by remember { mutableIntStateOf(0) }
-    // Null until a level is chosen.
-    var easy by remember { mutableStateOf<Boolean?>(null) }
-    val gems = remember(sheet, easy, round) { gemsOf(sheet, easy == true) }
+    val gems = remember(sheet, round) { gemsOf(sheet) }
     var score by remember(round) { mutableIntStateOf(0) }
     var streak by remember(round) { mutableIntStateOf(0) }
     var hits by remember(round) { mutableIntStateOf(0) }
@@ -180,8 +190,7 @@ internal fun RvxHighway(
         if (RvxGameSettings.vibrate) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
-    LaunchedEffect(round, easy) {
-        if (easy == null) return@LaunchedEffect
+    LaunchedEffect(round) {
         val song = session.song
         if (song != null) {
             handler.player.pause()
@@ -191,6 +200,8 @@ internal fun RvxHighway(
         var running = false
         var elapsed = -COUNTDOWN
         var points = 0f
+        var seen = -1L
+        var stalled = 0f
         while (true) {
             val frame = withFrameNanos { it }
             val step = if (last < 0L) 0f else ((frame - last) / 1_000_000_000f).coerceAtMost(0.1f)
@@ -212,7 +223,16 @@ internal fun RvxHighway(
                     finished = true
                     break
                 }
-                elapsed = handler.player.currentPosition / 1_000f
+                // The player reports its place only every 50 ms, too coarse to draw from. The notes move by
+                // the frame clock and are eased onto the song, and stop when the song stops moving.
+                val position = handler.player.currentPosition
+                stalled = if (position == seen) stalled + step else 0f
+                seen = position
+                if (stalled < 0.25f) elapsed += step
+                if (stalled == 0f) {
+                    val off = position / 1_000f - elapsed
+                    elapsed += if (abs(off) > 0.3f) off else off * 0.1f
+                }
             } else {
                 elapsed += step
             }
@@ -246,7 +266,7 @@ internal fun RvxHighway(
 
     fun press(lane: Int) {
         down[lane]++
-        if (easy == null || paused || finished) return
+        if (paused || finished) return
         val now = clock.floatValue
         val gem = gems.firstOrNull { !it.hit && !it.gone && it.lane == lane && abs(it.at - now) <= WINDOW }
         if (gem == null) {
@@ -267,8 +287,8 @@ internal fun RvxHighway(
         burst[lane] = beat
         voice.tone = RvxGameSettings.tone
         voice.volume = RvxGameSettings.volume
-        midiOf(gem.chord, lane + 2)?.let { voice.pluck(lane, it) }
-        if (RvxGameSettings.vibrate) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        // A whole strum, so the guitar is heard over the song.
+        for (string in 2..5) midiOf(gem.chord, string)?.let { voice.pluck(string, it) }
     }
 
     Box(
@@ -277,7 +297,7 @@ internal fun RvxHighway(
             .background(Brush.verticalGradient(listOf(Color(0xFF1B0F2E), Color(0xFF0B0712), Color(0xFF050308))))
             .graphicsLayer {
                 val since = beat - missedAt
-                translationX = if (since < SHAKE) sin(since * 80f) * 7.dp.toPx() * (1f - since / SHAKE) else 0f
+                translationX = if (since < SHAKE) sin(since * 80f) * 3.dp.toPx() * (1f - since / SHAKE) else 0f
             },
     ) {
         Canvas(
@@ -342,12 +362,13 @@ internal fun RvxHighway(
                 close()
             }
 
+            val power = multiplier(streak) == 4
             // The road, its lanes and the fret lines running towards the player.
             drawPath(quad(0f, LANES.toFloat(), -0.25f, TRAVEL), Brush.verticalGradient(listOf(Color(0xFF17101F), Color(0xFF2A1C33))))
             for (lane in 0..LANES) {
                 val edge = lane == 0 || lane == LANES
                 drawLine(
-                    if (edge) Color(0xFFC9A6FF) else Color(0x44FFFFFF),
+                    if (edge) (if (power) Color(0xFF4FE3FF) else Color(0xFFC9A6FF)) else Color(0x44FFFFFF),
                     road(lane.toFloat(), TRAVEL).first,
                     road(lane.toFloat(), -0.25f).first,
                     (if (edge) 4 else 1).dp.toPx(),
@@ -362,6 +383,8 @@ internal fun RvxHighway(
             for (lane in 0 until LANES) {
                 if (down[lane] > 0) drawPath(quad(lane.toFloat(), lane + 1f, 0f, TRAVEL), LANE_COLORS[lane].copy(alpha = 0.14f))
             }
+
+            if (power) drawPath(quad(0f, LANES.toFloat(), -0.25f, TRAVEL), Color(0xFF2AD4FF).copy(alpha = 0.10f + 0.06f * sin(stamp * 8f)))
 
             // The pads.
             for (lane in 0 until LANES) {
@@ -399,7 +422,15 @@ internal fun RvxHighway(
                 if (since > 0.3f) continue
                 val (at, wide) = road(lane + 0.5f, 0f)
                 val fade = 1f - since / 0.3f
+                drawPath(quad(lane.toFloat(), lane + 1f, 0f, TRAVEL * 0.6f), LANE_COLORS[lane].copy(alpha = 0.3f * fade))
                 drawCircle(Brush.radialGradient(listOf(LANE_COLORS[lane].copy(alpha = fade), Color.Transparent), at, wide), wide, at)
+                oval(Color.White.copy(alpha = fade), at, wide * (0.9f + since * 3f), Stroke(3.dp.toPx()))
+                // Sparks thrown up and falling back.
+                for (k in 0 until 12) {
+                    val angle = k * 0.5236f + lane
+                    val spark = at + Offset(cos(angle) * wide * since * 3f, -abs(sin(angle)) * wide * since * 5f + wide * since * since * 9f)
+                    drawCircle(if (k % 2 == 0) Color.White else LANE_COLORS[lane], 3.5.dp.toPx() * fade, spark)
+                }
                 for (k in -3..3) {
                     val tip = at + Offset(k * wide * (0.08f + since * 0.5f), -wide * (0.3f + since * 2.2f) * (1f - abs(k) * 0.14f))
                     drawLine(Color(0xFFFFE9A8).copy(alpha = fade), at, tip, 3.dp.toPx(), StrokeCap.Round)
@@ -411,11 +442,7 @@ internal fun RvxHighway(
         // Left: back, score, streak.
         Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.align(Alignment.TopStart).padding(start = 30.dp, top = 10.dp)) {
             BackButton(indonesian, onBack)
-            Column(Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0xCC1C1C1E)).padding(horizontal = 14.dp, vertical = 10.dp)) {
-                Text(if (indonesian) "Skor" else "Score", color = Color(0xFF9E9EA6), fontSize = 11.sp)
-                Text("$score", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                Text("x${multiplier(streak)}  •  $streak", color = Color(0xFFFFC53D), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            }
+            ScoreBoard(indonesian, { score }, { streak })
         }
         // Right: pause, title, how well it is going, the chord now.
         Column(
@@ -427,58 +454,53 @@ internal fun RvxHighway(
                 Icon(SimpIcons.Pause, contentDescription = if (indonesian) "Jeda" else "Pause", tint = Color.White)
             }
             Text(session.title, color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(140.dp))
-            Canvas(Modifier.size(width = 120.dp, height = 10.dp).clip(CircleShape)) {
-                drawRect(Color(0xFF2C2C2E))
-                val color = if (meter > 0.6f) LANE_COLORS[0] else if (meter > 0.3f) LANE_COLORS[2] else LANE_COLORS[1]
-                drawRect(color, size = Size(size.width * meter, size.height))
+            // The meter: a needle over red, yellow and green.
+            Canvas(Modifier.size(width = 110.dp, height = 60.dp)) {
+                val box = Size(size.width - 16.dp.toPx(), size.width - 16.dp.toPx())
+                val corner = Offset(8.dp.toPx(), 8.dp.toPx())
+                listOf(LANE_COLORS[1], LANE_COLORS[2], LANE_COLORS[0]).forEachIndexed { i, color ->
+                    drawArc(color, 180f + i * 60f, 58f, false, corner, box, style = Stroke(10.dp.toPx()))
+                }
+                val angle = PI.toFloat() * (1f + meter)
+                val foot = Offset(size.width / 2, corner.y + box.height / 2)
+                drawLine(Color.White, foot, foot + Offset(cos(angle), sin(angle)) * (box.width / 2), 4.dp.toPx(), StrokeCap.Round)
+                drawCircle(Color.White, 6.dp.toPx(), foot)
             }
-            val chord by remember(gems) { derivedStateOf { gems.firstOrNull { it.at >= clock.floatValue - 0.2f }?.chord.orEmpty() } }
-            Text(chord, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+            ChordNow(gems, clock)
         }
 
-        var praise by remember { mutableStateOf(false) }
-        LaunchedEffect(hits) {
-            if (hits == 0) return@LaunchedEffect
-            praise = true
-            delay(350)
-            praise = false
-        }
-        val missed by remember(round) { derivedStateOf { beat - missedAt < 0.4f } }
-        AnimatedVisibility(
-            visible = (praise || missed) && !finished && !paused,
-            enter = scaleIn(spring(dampingRatio = 0.4f), initialScale = 0.5f) + fadeIn(),
-            exit = fadeOut(),
+        Praise(
+            indonesian = indonesian,
+            round = round,
+            hits = { hits },
+            streak = { streak },
+            missedNow = { beat - missedAt < 0.4f },
+            hidden = finished || paused,
             modifier = Modifier.align(Alignment.CenterStart).padding(start = 40.dp),
-        ) {
-            Text(
-                if (missed) (if (indonesian) "Meleset" else "Miss") else (if (indonesian) "Pas!" else "Nice!"),
-                color = if (missed) Color(0xFFFF5A66) else Color(0xFF6CF29A),
-                fontSize = 28.sp,
-                fontWeight = FontWeight.ExtraBold,
-            )
-        }
+        )
 
         val count by remember(round) { derivedStateOf { ceil(-clock.floatValue).toInt() } }
-        if (count > 0 && easy != null && !paused) {
-            Text("$count", color = Color.White, fontSize = 72.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.align(Alignment.Center))
-        }
-
-        if (easy == null) {
-            Panel(Modifier.align(Alignment.Center), if (indonesian) "Cara main" else "How to play") {
+        if (count > 0 && !paused) {
+            // The one thing to know is shown while the count runs.
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.align(Alignment.Center)) {
                 Text(
-                    if (indonesian) "Tekan tombol warna tepat saat nadanya sampai." else "Press the coloured pad as its note arrives.",
-                    color = Color(0xFFD0D0D6),
-                    fontSize = 13.sp,
+                    "$count",
+                    color = Color.White,
+                    fontSize = 72.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    modifier =
+                        Modifier.graphicsLayer {
+                            val left = -clock.floatValue
+                            val pop = 1f + (left - floor(left)).coerceIn(0f, 1f) * 0.35f
+                            scaleX = pop
+                            scaleY = pop
+                        },
                 )
                 Text(
-                    if (indonesian) "Nada berekor: tahan sampai ekornya habis." else "A note with a tail: hold until the tail ends.",
-                    color = Color(0xFFD0D0D6),
+                    if (indonesian) "Tekan tombol warna saat nadanya sampai. Berekor: tahan." else "Press the pad as its note arrives. Hold the tails.",
+                    color = Color.White,
                     fontSize = 13.sp,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    Pill(if (indonesian) "Mudah" else "Easy", Color(0xFF2E9E63)) { easy = true }
-                    Pill("Normal", MaterialTheme.colorScheme.primary) { easy = false }
-                }
             }
         }
 
@@ -486,14 +508,24 @@ internal fun RvxHighway(
             Panel(Modifier.align(Alignment.Center), if (finished) (if (indonesian) "Selesai!" else "Done!") else (if (indonesian) "Dijeda" else "Paused")) {
                 if (finished) {
                     val percent = if (gems.isEmpty()) 0 else hits * 100 / gems.size
+                    Stars(if (percent >= 95) 5 else if (percent >= 80) 4 else if (percent >= 60) 3 else if (percent >= 35) 2 else 1)
                     Text(
                         if (indonesian) "Kena $percent% ($hits/${gems.size}) • beruntun $best • skor $score" else "Hit $percent% ($hits/${gems.size}) • streak $best • score $score",
                         color = Color(0xFFD0D0D6),
                         fontSize = 13.sp,
                     )
                 }
+                if (session.song != null && !finished) {
+                    Text(if (indonesian) "Volume lagu" else "Song volume", color = Color(0xFF9E9EA6), fontSize = 12.sp)
+                    Slider(
+                        value = songVolume,
+                        onValueChange = { RvxGameSettings.songVolume = it },
+                        onValueChangeFinished = { scope.launch { RvxGameSettings.save(store) } },
+                        modifier = Modifier.width(260.dp),
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    Pill(if (indonesian) "Lagu lain" else "Other", Color(0xFF2C2C2E), onBack)
+                    Pill(if (session.song == null) (if (indonesian) "Menu" else "Menu") else if (indonesian) "Lagu lain" else "Other", Color(0xFF2C2C2E), onBack)
                     Pill(if (indonesian) "Ulangi" else "Restart", Color(0xFF2C2C2E)) {
                         paused = false
                         round++
@@ -503,6 +535,113 @@ internal fun RvxHighway(
                 }
             }
         }
+    }
+}
+
+// These three read values that change many times a second. Each is its own function so that only it is
+// recomposed, not the whole game screen.
+@Composable
+private fun ScoreBoard(
+    indonesian: Boolean,
+    score: () -> Int,
+    streak: () -> Int,
+) {
+    val times by remember { derivedStateOf { multiplier(streak()) } }
+    val bump = remember { Animatable(1f) }
+    LaunchedEffect(times) {
+        bump.snapTo(1.25f)
+        bump.animateTo(1f, spring(dampingRatio = 0.35f))
+    }
+    Column(
+        Modifier
+            .graphicsLayer {
+                scaleX = bump.value
+                scaleY = bump.value
+            }.clip(RoundedCornerShape(14.dp))
+            .background(Color(0xCC1C1C1E))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text(if (indonesian) "Skor" else "Score", color = Color(0xFF9E9EA6), fontSize = 11.sp)
+        Text("${score()}", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Text("x${multiplier(streak())}  •  ${streak()}", color = Color(0xFFFFC53D), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        // Ten lights towards the next multiplier.
+        Canvas(Modifier.size(width = 90.dp, height = 8.dp)) {
+            val lit = if (streak() >= 30) 10 else streak() % 10
+            for (i in 0 until 10) {
+                drawCircle(if (i < lit) Color(0xFFFFC53D) else Color(0xFF3A3640), 3.dp.toPx(), Offset((4 + i * 9).dp.toPx(), size.height / 2))
+            }
+        }
+    }
+}
+
+/** The stars won, popping in one after another. */
+@Composable
+private fun Stars(won: Int) {
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(won) { shown.animateTo(won.toFloat(), tween(won * 260)) }
+    Canvas(Modifier.size(width = 200.dp, height = 40.dp)) {
+        for (i in 0 until 5) {
+            val part = (shown.value - i).coerceIn(0f, 1f)
+
+            fun star(radius: Float) =
+                Path().apply {
+                    for (k in 0 until 10) {
+                        val angle = -PI.toFloat() / 2 + k * PI.toFloat() / 5
+                        val r = if (k % 2 == 0) radius else radius * 0.45f
+                        val x = (20 + i * 40).dp.toPx() + cos(angle) * r
+                        val y = size.height / 2 + sin(angle) * r
+                        if (k == 0) moveTo(x, y) else lineTo(x, y)
+                    }
+                    close()
+                }
+            drawPath(star(16.dp.toPx()), Color(0xFF3A3640))
+            if (part > 0f) drawPath(star(16.dp.toPx() * (part + 0.4f * sin(PI.toFloat() * part))), Color(0xFFFFC53D))
+        }
+    }
+}
+
+@Composable
+private fun ChordNow(
+    gems: List<Gem>,
+    clock: FloatState,
+) {
+    val chord by remember(gems, clock) { derivedStateOf { gems.firstOrNull { it.at >= clock.floatValue - 0.2f }?.chord.orEmpty() } }
+    Text(chord, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+}
+
+@Composable
+private fun Praise(
+    indonesian: Boolean,
+    round: Int,
+    hits: () -> Int,
+    streak: () -> Int,
+    missedNow: () -> Boolean,
+    hidden: Boolean,
+    modifier: Modifier,
+) {
+    var praise by remember { mutableStateOf(false) }
+    LaunchedEffect(round) {
+        praise = false
+        snapshotFlow(hits).collectLatest {
+            if (it == 0) return@collectLatest
+            praise = true
+            delay(350)
+            praise = false
+        }
+    }
+    val missed by remember(round) { derivedStateOf(missedNow) }
+    AnimatedVisibility(
+        visible = (praise || missed) && !hidden,
+        enter = scaleIn(spring(dampingRatio = 0.4f), initialScale = 0.5f) + fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier,
+    ) {
+        Text(
+            if (missed) (if (indonesian) "Meleset" else "Miss") else (if (streak() > 0 && streak() % 25 == 0) "${streak()} ${if (indonesian) "beruntun!" else "streak!"}" else if (indonesian) "Pas!" else "Nice!"),
+            color = if (missed) Color(0xFFFF5A66) else Color(0xFF6CF29A),
+            fontSize = 28.sp,
+            fontWeight = FontWeight.ExtraBold,
+        )
     }
 }
 

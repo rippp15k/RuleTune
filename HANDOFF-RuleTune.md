@@ -1,4 +1,4 @@
-# HANDOFF RuleTune (per 29 Desember 2026)
+# HANDOFF RuleTune (per 2 Januari 2027)
 
 Baca seluruh dokumen ini, lalu audit kode sebelum mengubah apa pun. Pakai bersama `RuleTune-source.zip` terbaru.
 
@@ -28,24 +28,40 @@ Baca seluruh dokumen ini, lalu audit kode sebelum mengubah apa pun. Pakai bersam
 - Supabase (login Google native, sync akun, edge function `import-playlist` memakai secret `LAVALINK_URL`/`LAVALINK_PASSWORD`). SQL: `supabase/rvx_akun.sql`.
 - Cookie guest (bila dipakai): hanya cookie tamu, tolak yang mengandung SID/SAPISID; URL sebagai secret.
 
-## 5. Chord gitar (fokus sekarang)
-- `core/domain/.../RvxChordAnalyzer.kt`: ketukan, chord per ketukan, deteksi petikan.
-- `core/domain/.../RvxShared.kt` (`RvxChords`): kunci mudah/capo, geser timing, `guitarOnly`.
-- `core/media/media3/.../waveform/GuitarDetector.kt`: YAMNet (TFLite), model diunduh saat build oleh task `fetchGuitarModel` (dicek SHA-256).
-- `WaveformReader.kt`: cache `filesDir/rvxchords/*.guitar7` (naikkan akhiran bila analisis atau ambang berubah).
-- Analisis chord: model BTC (`RvxChordModel.kt`, Kotlin murni tanpa library; bobot `core/media/media3/src/main/assets/rvx_chords.bin` dari ChordMini `btc_model_best.pth`, MIT) menamai chord; `RvxChordAnalyzer.kt` mencari ketukan, bar, dan petikan. Cara lama (NNLS) dipakai kalau model gagal, dan hasilnya tidak disimpan. CQT cocok dengan librosa (selisih < 0,05% pada nada uji). Skor 80% (mayor/minor) adalah angka dari paper pembuatnya, belum diukur di app. Belum di-build Android.
-- UI: `RvxChordStrip` di `AppleMusicShared.kt`, label chord di `LyricsView.kt`. Ada label "Akurasi sekitar 70%": angka ini permintaan pemilik, BUKAN hasil pengukuran.
-- Keluhan pemilik: gitar pelan tidak terdeteksi. Ambang sekarang sangat rendah (rata-rata 0.005 / puncak 0.02), jadi lagu tanpa gitar bisa ikut dapat chord. Belum dites di lagu asli.
-- Pemilik ingin akurat 100%. Sudah dijelaskan itu tidak bisa dijamin.
+## 5. Keadaan terakhir (penting)
+- Build Android belum pernah diverifikasi oleh asisten (tidak ada Android SDK di sana), dan tampilan belum pernah dilihat jalan. Pemilik tampaknya sudah mem-build beberapa versi, tapi versi terakhir belum ada kabarnya.
+- Pemilik mengeluh permintaannya tidak dibaca penuh. Baca bagian 7, kerjakan per butir, dan laporkan tiap butir: sudah, belum, atau tidak bisa.
 
-### Opsi Klangio (belum dikerjakan)
-- Pemilik sudah punya API key (jangan diminta lewat chat). Belum dijawab: kuota paket, dan siapa yang boleh pakai (saran: akunnya dulu saja).
-- `POST https://api.klang.io/chord-recognition?vocabulary=major-minor|full`, header `kl-api-key`, form `file`. Status `/job/{id}/status`, hasil `/job/{id}/json` = `[[mulai_detik, selesai_detik, chord]]`.
-- Rencana: app kirim audio ke Supabase Edge Function (key sebagai secret), hasil di-cache per videoId. Beri tahu pemilik soal pengiriman audio ke pihak ketiga (risiko aturan YouTube).
-- Tidak ditemukan database chord bertiming yang terbuka. Situs Auvalys menyebut chord dibaca dari lagu di HP.
+## 6. Peta kode
+Chord:
+- `core/domain/.../RvxChordAnalyzer.kt` (ketukan, bar, petikan), `RvxShared.kt` (`RvxChords`: capo, koreksi).
+- `core/media/media3/.../waveform/`: `RvxChordModel.kt` (model BTC/ChordMini MIT, Kotlin murni, bobot `assets/rvx_chords.bin`), `WaveformReader.kt` (cache per lagu), `GuitarDetector.kt` (YAMNet).
+- Ada perbaiki chord manual dan ubah lirik lokal.
 
-## 6. Status verifikasi
-- Belum di-build: panel Pengaturan gitar, Perbaiki chord, Ubah lirik, geser hapus antrean, tahan konfirmasi.
-- Build pernah gagal dua kali (Gradle `java.*`, fungsi ganda di SearchViewModel), keduanya sudah diperbaiki. Setelah itu pemilik mengomentari deteksi gitar di app, tapi belum mengirim hasil build secara eksplisit.
-- Perubahan ambang gitar (`guitar3`) dan label akurasi: **belum di-build/tes**.
-- Belum dikonfirmasi pemilik: cache turun ke ~200 MB, tombol Next di notifikasi/lock screen, pencarian lewat saran, streaming + unduhan offline, layar pilih bahasa, efek tekan, update dari app lama setelah rename.
+Game "Main gitar" (folder `composeApp/src/commonMain/.../ui/component/`):
+- `RvxGuitarGame.kt`: kartu di Beranda (bawah api), layar miringkan HP, pilih mode Lagu/Latihan/Bebas, pilih lagu, loading chord.
+- `RvxHighway.kt`: mode Lagu dan Latihan, 4 jalur nada.
+- `RvxFreeGuitar.kt`: mode Bebas (leher gitar, geser posisi, mode chord, rekam, 6 gitar).
+- `RvxGameSettings.kt`: pengaturan tersimpan (termasuk volume lagu di game, lewat `sleepFadeFactor`).
+- `expect/RvxGuitarVoice*` (suara sintetis, satu AudioTrack), `expect/RvxGameWindow*` (layar penuh, sensor miring).
+- Gambar: `composeResources/drawable/rvx_game_bg, rvx_mode_*, rvx_kit_0..5` (buatan sendiri).
+
+Lain: `RvxFlame.kt` (api versi awal, selalu menyala; pemilik maunya yang imut, jangan digambar ulang), `RvxMotion.kt` (efek tekan dll.).
+
+## 7. Permintaan pemilik yang belum beres
+1. **Chord mode Lagu**: pemilik mau chord-nya "ngambil", bukan dideteksi, harus sesuai lagu, dan cepat. Sudah dicari: tidak ada database chord bertiming yang terbuka; menyedot situs chord melanggar aturan situsnya. Usul yang belum disetujui: pemilik salin chord dari situs, tombol "Tempel" di app, waktunya dipasang lewat lirik tersinkron (`LyricsCanvasRepository.getLrclibLyricsData`).
+2. **Akurasi chord**: minta 100%. Tidak bisa dijamin; katakan jujur. Lagu uji: Kangen (Dewa 19), menurut tab dominan D, Bm, G, A. Belum ada file audio dari pemilik.
+3. **Mode Bebas**: harus seperti Easy Guitar / Real Guitar di Play Store (pemilik mengirim video; minta lagi). Tulisan nada di gitar sudah dihapus (angka fret masih ada). Tombol tangan dan pedal merah di video belum dibuat karena fungsinya belum jelas. Gambar masih beda dari contoh dan suara masih sintetis. Jangan menyalin gambar atau nama app lain.
+4. **Mode Lagu/Latihan**: mau seperti Guitar Hero, tanpa pilihan tingkat kesulitan. Cara main sudah mirip, gambar buatan sendiri.
+5. **Lag**: gerak nada mode Lagu baru diperbaiki (jam per frame), belum dites di HP.
+6. **Redesign gaya Apple Music**: baru Beranda, Pustaka, Settings, navbar, mini player. Cari, detail album/artis/playlist, antrean, lirik, riwayat, dialog baru ganti warna dan bentuk.
+7. **Efek mikro UI/UX** dari video pemilik: sudah dipasang, belum dikonfirmasi sesuai.
+
+Catatan butir 5: skor, chord, dan tulisan Pas/Meleset di `RvxHighway.kt` dipisah jadi fungsi sendiri supaya tidak merecompose seluruh layar. Belum di-build, belum dites. Butir 1 menunggu persetujuan pemilik soal tombol Tempel.
+
+Update: video Real Guitar sudah diterima. Mode Bebas (neck penuh 22 fret, glow, ring), efek Lagu, suara, getar, dan lag sudah diubah di kode; belum di-build atau dites. Tombol tangan dan pedal merah belum. Butir 1, 2, 6 belum.
+
+Butir 1: pemilik setuju tombol Tempel. Sudah dibuat (`RvxChordPaste.kt`, `RvxChordSource.kt`), hanya untuk game mode Lagu, belum di-build atau dites.
+
+## 8. Sudah dibuat, belum dikonfirmasi jalan
+Jangan matikan lagu (Settings paling atas), playlist 1 lagu tidak lagi jadi 101 trek (antrean tanpa akhir mati dari bawaan), hapus = tombol biasa lalu tahan saat konfirmasi, geser antrean dengan Batal, volume lagu di game, senar tidak macet.

@@ -1,6 +1,14 @@
 # Changelog RuleTune
 
 ## Terbaru
+- Main gitar mode Lagu: tombol Cari chord dan Tempel. Chord yang disalin dipasang mengikuti lirik, lalu disimpan.
+- Mode Bebas: leher gitar penuh sampai fret 22, cahaya dan cincin saat disentuh.
+- Lagu dan Latihan: percikan, jarum meter, lampu pengali, mode menyala, dan bintang di akhir.
+- Suara gitar lebih keras, lagu lebih pelan, getar jauh berkurang, dan lebih ringan.
+- Main gitar mode Lagu dan Latihan: layar tidak lagi digambar ulang seluruhnya saat skor dan chord berubah.
+- Main gitar mode Lagu: gerak nada lebih mulus.
+- Main gitar: tombol berlabel, mode chord, gitar tanpa tulisan nada, dan suara lagu lebih pelan dengan pengaturnya.
+- Mode Bebas jadi leher gitar dengan fret, geser posisi, rekam, dan enam pilihan gitar. Latihan dan Lagu langsung main. Api beruntun kembali ke bentuk awal dan selalu menyala.
 - Main gitar: mode Bebas baru dengan pilihan gitar dan chord, mode Lagu dan Latihan pakai jalur nada, serta petikan tidak macet lagi.
 - Main gitar: pilih mode Lagu, Latihan, atau Bebas dengan tampilan baru. Baca chord sedikit lebih cepat.
 - Main gitar layar penuh, tombol kembali, senar bisa ditarik, dan panduan cara main.

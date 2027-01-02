@@ -8,28 +8,26 @@ import kotlinx.coroutines.flow.first
 
 private const val KEY = "rvx_guitar"
 
-/** Every chord that can be put on the buttons. */
-internal val ALL_CHORDS: List<String> =
-    listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B").let { roots -> roots + roots.map { it + "m" } }
-
-private val FIRST_CHORDS = listOf("C", "D", "E", "F", "G", "A", "Am", "Bm", "Dm", "Em")
+/** How many guitars there are to choose from. */
+internal const val KITS = 6
 
 /** What the player chose for the guitar; kept between visits. */
 internal object RvxGameSettings {
     var tone by mutableStateOf(0)
-    var volume by mutableStateOf(0.8f)
+    var volume by mutableStateOf(1f)
     var vibrate by mutableStateOf(true)
-    var chords by mutableStateOf(FIRST_CHORDS)
+    /** How loud the song plays under the guitar, against the player's own level. */
+    var songVolume by mutableStateOf(0.2f)
 
     suspend fun load(store: DataStoreManager) {
         val saved = store.getString(KEY).first()?.split(';') ?: return
-        tone = saved.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 2) ?: tone
+        tone = saved.getOrNull(0)?.toIntOrNull()?.coerceIn(0, KITS - 1) ?: tone
         volume = saved.getOrNull(1)?.toFloatOrNull()?.coerceIn(0f, 1f) ?: volume
         vibrate = saved.getOrNull(2) != "0"
-        saved.getOrNull(3)?.split(',')?.filter { it in ALL_CHORDS }?.takeIf { it.isNotEmpty() }?.let { chords = it }
+        songVolume = saved.getOrNull(5)?.toFloatOrNull()?.coerceIn(0f, 1f) ?: songVolume
     }
 
     suspend fun save(store: DataStoreManager) {
-        store.putString(KEY, "$tone;$volume;${if (vibrate) 1 else 0};${chords.joinToString(",")}")
+        store.putString(KEY, "$tone;$volume;${if (vibrate) 1 else 0};1;;$songVolume")
     }
 }

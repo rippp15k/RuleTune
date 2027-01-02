@@ -1,102 +1,83 @@
 package com.maxrave.simpmusic.ui.component
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import kotlin.math.floor
+import kotlin.math.PI
+import kotlin.math.sin
 
-/** The colours of one stage of the flame, each layer from its tip to its foot, outer layer first. */
+private const val TURN = (2 * PI).toFloat()
+
+/** The colours of one stage of the flame: outer, middle and inner tongue, then glow and sparks. */
 private class FlamePalette(
-    val layers: List<List<Color>>,
+    val outer: List<Color>,
+    val middle: List<Color>,
+    val inner: List<Color>,
     val glow: Color,
     val spark: Color,
 )
 
-private fun palette(
-    vararg argb: Long,
-    glow: Long,
-    spark: Long,
-) = FlamePalette(argb.map { Color(it) }.chunked(3), Color(glow), Color(spark))
-
 private val OrangeFlame =
-    palette(
-        0xFFFF5A1F, 0xFFFF3D12, 0xFFD9151C,
-        0xFFFF9B1A, 0xFFFF7A0F, 0xFFFF5A10,
-        0xFFFFE45C, 0xFFFFC21F, 0xFFFF9A10,
-        0xFFFFFFFF, 0xFFFFF6C4, 0xFFFFD84A,
-        glow = 0x73FF6E14,
-        spark = 0xFFFFC043,
-    )
-
-/** Waiting for today's song: banked down, with only its heart still glowing. */
-private val EmberFlame =
-    palette(
-        0xFF6E2A22, 0xFF4A1C19, 0xFF341413,
-        0xFF9A3B22, 0xFF6E2518, 0xFF4E1A14,
-        0xFFFFB347, 0xFFE8601C, 0xFFA92D14,
-        glow = 0x29FF5A1E,
-        spark = 0xFFFF8243,
+    FlamePalette(
+        listOf(Color(0xFFFFB321), Color(0xFFFF6A13), Color(0xFFE8341C)),
+        listOf(Color(0xFFFFE259), Color(0xFFFF9A1F)),
+        listOf(Color(0xFFFFFBE0), Color(0xFFFFD447)),
+        Color(0x55FF7A1A),
+        Color(0xFFFFC043),
     )
 
 /** 30 days purple, 100 blue, 500 green, 1000 black; orange before that. */
 private fun flamePalette(days: Int): FlamePalette =
     when {
         days >= 1000 ->
-            palette(
-                0xFF4A4A55, 0xFF17171C, 0xFF000000,
-                0xFF6A6A76, 0xFF2C2C35, 0xFF08080A,
-                0xFFC9C9D6, 0xFF9A9AA8, 0xFF55555F,
-                0xFFFFFFFF, 0xFFF0F0F6, 0xFFB9B9C8,
-                glow = 0x66FFFFFF,
-                spark = 0xFFE6E6F0,
+            FlamePalette(
+                listOf(Color(0xFF4A4A55), Color(0xFF17171C), Color(0xFF000000)),
+                listOf(Color(0xFF2C2C35), Color(0xFF08080A)),
+                listOf(Color(0xFFFFFFFF), Color(0xFFB9B9C8)),
+                Color(0x66FFFFFF),
+                Color(0xFFE6E6F0),
             )
         days >= 500 ->
-            palette(
-                0xFF4BF08A, 0xFF12B95A, 0xFF067A3C,
-                0xFF7DF58C, 0xFF2BD96B, 0xFF12B95A,
-                0xFFD2FF8C, 0xFFA6F77B, 0xFF4BF08A,
-                0xFFFFFFFF, 0xFFF2FFE8, 0xFFC4FF9A,
-                glow = 0x662BE070,
-                spark = 0xFF8CFFB0,
+            FlamePalette(
+                listOf(Color(0xFF4BF08A), Color(0xFF12B95A), Color(0xFF067A3C)),
+                listOf(Color(0xFFB9FF7A), Color(0xFF2BD96B)),
+                listOf(Color(0xFFF2FFE8), Color(0xFFA6F77B)),
+                Color(0x552BE070),
+                Color(0xFF8CFFB0),
             )
         days >= 100 ->
-            palette(
-                0xFF4CC3FF, 0xFF1877F2, 0xFF1B3FC4,
-                0xFF6FD6FF, 0xFF2E9BFF, 0xFF1877F2,
-                0xFFB4F0FF, 0xFF8FE8FF, 0xFF4CC3FF,
-                0xFFFFFFFF, 0xFFF0FDFF, 0xFFB4EEFF,
-                glow = 0x662E9BFF,
-                spark = 0xFF9BE4FF,
+            FlamePalette(
+                listOf(Color(0xFF4CC3FF), Color(0xFF1877F2), Color(0xFF1B3FC4)),
+                listOf(Color(0xFF8FE8FF), Color(0xFF2E9BFF)),
+                listOf(Color(0xFFF0FDFF), Color(0xFF9BE4FF)),
+                Color(0x552E9BFF),
+                Color(0xFF9BE4FF),
             )
         days >= 30 ->
-            palette(
-                0xFFD57BFF, 0xFF9B3DF0, 0xFF5E1BB8,
-                0xFFE391FF, 0xFFB455F5, 0xFF8A2FE0,
-                0xFFF6C4FF, 0xFFE3A6FF, 0xFFC873FF,
-                0xFFFFFFFF, 0xFFFDF0FF, 0xFFEFC4FF,
-                glow = 0x66A94BF5,
-                spark = 0xFFE3A6FF,
+            FlamePalette(
+                listOf(Color(0xFFD57BFF), Color(0xFF9B3DF0), Color(0xFF5E1BB8)),
+                listOf(Color(0xFFF2A8FF), Color(0xFFB455F5)),
+                listOf(Color(0xFFFDF0FF), Color(0xFFE3A6FF)),
+                Color(0x55A94BF5),
+                Color(0xFFE3A6FF),
             )
         else -> OrangeFlame
     }
 
-/** Size of each layer against the whole flame, and how fast it moves, outer layer first. */
-private val SIZES = floatArrayOf(1f, 0.74f, 0.50f, 0.27f)
-private val PACES = floatArrayOf(1f, 1.2f, 1.45f, 1.7f)
-
 /**
- * The streak flame: a large tongue with a smaller one on each side, in four layers whose tips sway on
- * their own, with embers rising. Until today is counted it burns low and dark. Its colour moves up a
- * stage as the streak of [days] grows.
+ * The streak flame. It flickers whether or not today is counted yet; [lit] is kept for the callers.
+ * Its colour moves up a stage as the streak of [days] grows.
  */
 @Composable
 fun RvxFlame(
@@ -104,93 +85,59 @@ fun RvxFlame(
     modifier: Modifier = Modifier,
     days: Int = 0,
 ) {
-    val seconds = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        val start = withFrameNanos { it }
-        while (true) seconds.floatValue = withFrameNanos { (it - start) / 1_000_000_000f }
-    }
-    val palette = if (lit) flamePalette(days) else EmberFlame
+    val palette = flamePalette(days)
+    val transition = rememberInfiniteTransition(label = "flame")
+    val phase = transition.animateFloat(0f, TURN, infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Restart), label = "flamePhase")
     // Read only while drawing, so a frame repaints the canvas and recomposes nothing.
     Canvas(modifier) {
-        val t = seconds.floatValue
-        val centre = Offset(size.width / 2, size.height * 0.62f)
-        val glow = size.width * (0.5f + noise(t * 5f, 3) * 0.02f)
-        drawCircle(Brush.radialGradient(listOf(palette.glow, Color.Transparent), centre, glow), radius = glow, center = centre)
-
-        val scale = if (lit) 1f else 0.86f
-        val speed = if (lit) 1f else 0.45f
-        palette.layers.forEachIndexed { i, colors ->
-            // The low flame has no white heart.
-            if (lit || i < 3) flameLayer(t * speed * PACES[i], 1 + i * 10, scale * SIZES[i], colors)
-        }
-
-        repeat(if (lit) 9 else 3) { i ->
-            val life = (t * (0.45f + (i % 4) * 0.11f) + i * 0.618f) % 1f
-            val x = size.width * (0.5f + ((i * 0.37f) % 0.5f - 0.25f) + noise(t * 2f + i * 5f, i + 11) * 0.12f * life)
-            val y = size.height * (0.72f - life * 0.72f)
-            drawCircle(palette.spark.copy(alpha = (1f - life) * 0.9f), size.width * 0.017f * (1.4f - life), Offset(x, y))
+        val t = phase.value
+        // Whole multiples of the phase, so the loop has no seam.
+        val sway = sin(t * 2) * 0.6f + sin(t * 5) * 0.4f
+        val stretch = 1f + sin(t * 3) * 0.05f + sin(t * 7) * 0.03f
+        drawCircle(
+            Brush.radialGradient(listOf(palette.glow, Color.Transparent), Offset(size.width / 2, size.height * 0.65f), size.width * 0.6f),
+            radius = size.width * 0.6f,
+            center = Offset(size.width / 2, size.height * 0.65f),
+        )
+        flame(sway, stretch, 0f, palette.outer)
+        flame(-sway * 0.8f, 0.66f * (2f - stretch), 0.02f, palette.middle)
+        flame(sin(t * 4) * 0.5f, 0.36f * stretch, 0.04f, palette.inner)
+        // Three sparks rising one after another.
+        repeat(3) { i ->
+            val rise = (t / TURN * 2f + i / 3f) % 1f
+            val x = size.width * (0.5f + (i - 1) * 0.2f + sin(rise * TURN + i) * 0.05f)
+            drawCircle(palette.spark.copy(alpha = (1f - rise) * 0.9f), size.width * 0.025f, Offset(x, size.height * (0.55f - rise * 0.5f)))
         }
     }
 }
 
-/** One layer, [scale] of the whole and standing on the same foot. */
-private fun DrawScope.flameLayer(
-    t: Float,
-    seed: Int,
-    scale: Float,
+/**
+ * One tongue of fire standing on the bottom of the canvas. [sway] (-1..1) leans the tip,
+ * [tall] scales the whole tongue and [lift] raises its foot, both as shares of the canvas.
+ */
+private fun DrawScope.flame(
+    sway: Float,
+    tall: Float,
+    lift: Float,
     colors: List<Color>,
 ) {
-    val a = noise(t * 2.4f, seed)
-    val b = noise(t * 2.9f, seed + 1)
-    val c = noise(t * 3.3f, seed + 2)
-    val d = noise(t * 1.9f, seed + 3)
-
-    fun px(x: Float) = size.width * (0.5f + (x - 0.5f) * scale)
-
-    fun py(y: Float) = size.height * (0.95f - (0.95f - y) * scale)
-    // The three tips: the tall one and one each side.
-    val mx = 0.56f + a * 0.075f
-    val my = 0.05f + b * 0.05f
-    val lx = 0.23f + c * 0.05f
-    val ly = 0.31f + d * 0.06f
-    val rx = 0.80f + b * 0.045f
-    val ry = 0.30f + c * 0.06f
+    val foot = size.height * (0.96f - lift)
+    val height = size.height * 0.86f * tall
+    val half = size.width * 0.34f * tall.coerceAtMost(1f)
+    val middle = size.width / 2
+    val tipX = middle + sway * size.width * 0.1f
+    val tipY = foot - height
     val path =
         Path().apply {
-            fun curve(
-                x1: Float,
-                y1: Float,
-                x2: Float,
-                y2: Float,
-                x3: Float,
-                y3: Float,
-            ) = cubicTo(px(x1), py(y1), px(x2), py(y2), px(x3), py(y3))
-            moveTo(px(0.5f), py(0.95f))
-            curve(0.27f, 0.95f, 0.13f, 0.81f, 0.14f, 0.63f)
-            curve(0.15f, 0.50f, lx + 0.01f, ly + 0.15f, lx, ly)
-            curve(lx + 0.03f, ly + 0.09f, 0.30f, 0.46f + a * 0.02f, 0.36f, 0.47f)
-            curve(0.33f + d * 0.03f, 0.30f, mx - 0.04f, my + 0.20f, mx, my)
-            curve(mx + 0.01f + c * 0.03f, my + 0.16f, 0.74f + a * 0.03f, 0.24f, 0.71f, 0.43f)
-            curve(0.75f, 0.43f, rx - 0.01f, ry + 0.07f, rx, ry)
-            curve(rx + 0.03f, ry + 0.14f, 0.88f, 0.48f, 0.87f, 0.64f)
-            curve(0.86f, 0.82f, 0.72f, 0.95f, 0.5f, 0.95f)
+            moveTo(tipX, tipY)
+            cubicTo(tipX + half * 0.2f, tipY + height * 0.25f, middle + half * 1.15f, foot - height * 0.5f, middle + half, foot - height * 0.28f)
+            cubicTo(middle + half * 0.9f, foot - height * 0.06f, middle + half * 0.45f, foot, middle, foot)
+            cubicTo(middle - half * 0.45f, foot, middle - half * 0.95f, foot - height * 0.06f, middle - half, foot - height * 0.3f)
+            // The notch on the left flickers against the tip.
+            cubicTo(middle - half * 1.05f, foot - height * 0.45f, middle - half * 0.8f, foot - height * (0.6f + sway * 0.04f), middle - half * 0.62f, foot - height * (0.66f + sway * 0.05f))
+            cubicTo(middle - half * 0.5f, foot - height * 0.52f, middle - half * 0.34f, foot - height * 0.5f, middle - half * 0.2f, foot - height * 0.52f)
+            cubicTo(middle - half * 0.35f, foot - height * 0.72f, tipX - half * 0.15f, tipY + height * 0.15f, tipX, tipY)
             close()
         }
-    drawPath(path, Brush.verticalGradient(colors, startY = py(0f), endY = py(0.95f)))
-}
-
-/** Smooth random motion between -1 and 1. */
-private fun noise(
-    x: Float,
-    seed: Int,
-): Float {
-    val i = floor(x).toInt()
-    val f = x - i
-    fun at(n: Int): Float {
-        var h = n * 374761393 + seed * 668265263
-        h = (h xor (h ushr 13)) * 1274126177
-        return ((h xor (h ushr 16)) and 0xFFFF) / 32767.5f - 1f
-    }
-    val u = f * f * (3 - 2 * f)
-    return at(i) + (at(i + 1) - at(i)) * u
+    drawPath(path, Brush.verticalGradient(colors.asReversed(), startY = tipY, endY = foot))
 }
