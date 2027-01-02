@@ -119,11 +119,17 @@ internal class WaveformReader(
                 val audio = File(dir, "$name.chordpart")
                 try {
                     if (!download(mediaId, audio)) return@withLock null
-                    // The guitar model wants 16 kHz; the chords are read from half of that.
-                    val wide = decode(audio, GuitarDetector.RATE)?.pcm ?: return@withLock null
+                    // The guitar model wants 16 kHz and the chord model its own rate. Both are decoded at the
+                    // same time, and the chord model starts as soon as its audio is there.
+                    val (wide, heard) =
+                        coroutineScope {
+                            val listening = async { listenWithModel(audio) }
+                            val decoded = async { decode(audio, GuitarDetector.RATE)?.pcm }
+                            decoded.await() to listening.await()
+                        }
+                    if (wide == null) return@withLock null
+                    // The older chord reading works from half the guitar model's rate.
                     val pcm = ShortArray(wide.size / 2) { ((wide[it * 2] + wide[it * 2 + 1]) / 2).toShort() }
-                    // The chord model has its own rate, so the song is decoded once more for it.
-                    val heard = listenWithModel(audio)
                     val beats = RvxChordAnalyzer.analyze(pcm, GuitarDetector.RATE / 2, heard)
                     val guitar = GuitarDetector.listen(context, wide, beats.map { it.ms })
                     val found = if (guitar == null) beats else beats.mapIndexed { i, beat -> beat.copy(guitar = guitar[i]) }
@@ -153,7 +159,7 @@ internal class WaveformReader(
             decode(audio, RvxChordModel.RATE)?.pcm?.let { pcm ->
                 val model = RvxChordModel(context.assets.open(CHORD_MODEL).use { it.readBytes() })
                 val spectrum = RvxChordModel.spectrum(pcm)
-                val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+                val threads = Runtime.getRuntime().availableProcessors().coerceIn(1, 6)
                 val logits =
                     coroutineScope {
                         (spectrum.indices step model.window)

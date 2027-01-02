@@ -24,35 +24,63 @@ internal fun stringY(
     string: Int,
 ) = height * (0.17f + string * 0.135f)
 
-/** The guitar seen from the front: top, rosette, fretboard and bridge. */
-internal fun DrawScope.guitarBody() {
+/** The colours of one guitar: its top, from the sound hole outwards, and its fretboard. */
+internal class GuitarSkin(
+    val top: List<Color>,
+    val neck: List<Color>,
+    val inlay: Color,
+)
+
+internal val SKINS =
+    listOf(
+        // Steel string: sunburst spruce.
+        GuitarSkin(listOf(Color(0xFFE7A74E), Color(0xFF9C4E17), Color(0xFF2E1006)), listOf(Color(0xFF4A2A1C), Color(0xFF33180F), Color(0xFF24100A)), Color(0xFFF3E4C6)),
+        // Nylon string: pale cedar.
+        GuitarSkin(listOf(Color(0xFFF2D29A), Color(0xFFC68C4C), Color(0xFF5E3416)), listOf(Color(0xFF6B3A22), Color(0xFF512817), Color(0xFF3A1B0E)), Color(0xFF6A3515)),
+        // Electric: deep red lacquer.
+        GuitarSkin(listOf(Color(0xFFE0304A), Color(0xFF7A0C22), Color(0xFF16040A)), listOf(Color(0xFF2B2626), Color(0xFF1B1718), Color(0xFF100D0E)), Color(0xFFE9E6EC)),
+    )
+
+/** The guitar seen from the front: top, rosette or pickups, fretboard. */
+internal fun DrawScope.guitarBody(tone: Int) {
+    val skin = SKINS[tone.coerceIn(0, 2)]
     val w = size.width
     val h = size.height
-    drawRect(Brush.radialGradient(listOf(Color(0xFF2A2030), Color(0xFF120D16), Color(0xFF08060A)), Offset(w * HOLE, h / 2), w * 0.75f))
+    drawRect(Brush.radialGradient(skin.top, Offset(w * HOLE, h / 2), w * 0.8f))
 
     val hole = Offset(w * HOLE, h / 2)
     val radius = h * 0.40f
-    drawCircle(Color(0xFF040305), radius, hole)
-    // The rosette: two rings with an inlay of small diamonds and dots between them.
-    drawCircle(Color(0xFF241B22), radius * 1.14f, hole, style = Stroke(radius * 0.22f))
-    drawCircle(Color(0xFF9C9096), radius * 1.02f, hole, style = Stroke(1.5.dp.toPx()))
-    drawCircle(Color(0xFF9C9096), radius * 1.26f, hole, style = Stroke(1.5.dp.toPx()))
-    drawCircle(Color(0xFF6E646B), radius * 1.32f, hole, style = Stroke(1.dp.toPx()))
-    val pieces = 56
-    for (i in 0 until pieces) {
-        val angle = i * 2f * PI.toFloat() / pieces
+    if (tone == 2) {
+        // Two pickups instead of a hole.
+        for (side in intArrayOf(-1, 1)) {
+            val x = w * HOLE + side * w * 0.065f
+            drawRoundRect(Color(0xFF0B090B), Offset(x - w * 0.028f, h * 0.08f), Size(w * 0.056f, h * 0.84f), CornerRadius(14.dp.toPx()))
+            drawRoundRect(Color(0xFFBDB8C0), Offset(x - w * 0.028f, h * 0.08f), Size(w * 0.056f, h * 0.84f), CornerRadius(14.dp.toPx()), style = Stroke(2.dp.toPx()))
+            for (s in 0..5) drawCircle(Color(0xFFE6E3EA), 5.dp.toPx(), Offset(x, stringY(h, s)))
+        }
+    } else {
+        drawCircle(Color(0xFF040305), radius, hole)
+        // The rosette: two rings with an inlay of small diamonds and dots between them.
+        drawCircle(Color(0xFF241B22), radius * 1.14f, hole, style = Stroke(radius * 0.22f))
+        drawCircle(Color(0xFF9C9096), radius * 1.02f, hole, style = Stroke(1.5.dp.toPx()))
+        drawCircle(Color(0xFF9C9096), radius * 1.26f, hole, style = Stroke(1.5.dp.toPx()))
+        drawCircle(Color(0xFF6E646B), radius * 1.32f, hole, style = Stroke(1.dp.toPx()))
+        val pieces = 56
+        for (i in 0 until pieces) {
+            val angle = i * 2f * PI.toFloat() / pieces
 
-        fun at(
-            r: Float,
-            turn: Float = 0f,
-        ) = Offset(hole.x + cos(angle + turn) * r, hole.y + sin(angle + turn) * r)
-        val half = PI.toFloat() / pieces * 0.6f
-        val ink = Color(0xFFB4A6AE)
-        drawLine(ink, at(radius * 1.06f), at(radius * 1.14f, half), 1.dp.toPx())
-        drawLine(ink, at(radius * 1.14f, half), at(radius * 1.22f), 1.dp.toPx())
-        drawLine(ink, at(radius * 1.22f), at(radius * 1.14f, -half), 1.dp.toPx())
-        drawLine(ink, at(radius * 1.14f, -half), at(radius * 1.06f), 1.dp.toPx())
-        drawCircle(ink, 1.2.dp.toPx(), at(radius * 1.14f, half * 1.7f))
+            fun at(
+                r: Float,
+                turn: Float = 0f,
+            ) = Offset(hole.x + cos(angle + turn) * r, hole.y + sin(angle + turn) * r)
+            val half = PI.toFloat() / pieces * 0.6f
+            val ink = skin.inlay
+            drawLine(ink, at(radius * 1.06f), at(radius * 1.14f, half), 1.dp.toPx())
+            drawLine(ink, at(radius * 1.14f, half), at(radius * 1.22f), 1.dp.toPx())
+            drawLine(ink, at(radius * 1.22f), at(radius * 1.14f, -half), 1.dp.toPx())
+            drawLine(ink, at(radius * 1.14f, -half), at(radius * 1.06f), 1.dp.toPx())
+            drawCircle(ink, 1.2.dp.toPx(), at(radius * 1.14f, half * 1.7f))
+        }
     }
 
     // The fretboard, with its grain, frets and pearl dots.
@@ -60,7 +88,7 @@ internal fun DrawScope.guitarBody() {
     val tall = stringY(h, 5) - stringY(h, 0) + h * 0.17f
     val left = w * NECK
     drawRoundRect(
-        Brush.verticalGradient(listOf(Color(0xFF7A3D24), Color(0xFF5B2B1A), Color(0xFF43200F)), top, top + tall),
+        Brush.verticalGradient(skin.neck, top, top + tall),
         Offset(left, top),
         Size(w - left + 20.dp.toPx(), tall),
         CornerRadius(14.dp.toPx()),
@@ -81,7 +109,7 @@ internal fun DrawScope.guitarBody() {
     }
 }
 
-/** The bright bar notes are plucked at. [flash] is 1 just after a hit and falls to 0. */
+/** The bridge the strings are tied to. [flash] is 1 just after a pluck and falls to 0. */
 internal fun DrawScope.strikeBar(flash: Float) {
     val x = size.width * STRIKE
     val top = stringY(size.height, 0) - size.height * 0.1f
@@ -135,16 +163,4 @@ internal fun DrawScope.strings(
         run(if (wound) Color(0xFFB87A3C) else Color(0xFF9DA3B5), 0f, thick)
         run(if (wound) Color(0xFFF6D29A) else Color(0xFFF1F4FF), -thick * 0.22f, thick * 0.3f)
     }
-}
-
-/** A glowing dot on a string. */
-internal fun DrawScope.noteDot(
-    at: Offset,
-    color: Color,
-    near: Boolean,
-) {
-    val r = size.height * 0.052f * if (near) 1.2f else 1f
-    drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.7f), Color.Transparent), at, r * 2.2f), r * 2.2f, at)
-    drawCircle(color, r, at)
-    drawCircle(Color.White, r * 0.55f, at)
 }
